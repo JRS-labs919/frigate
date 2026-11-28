@@ -24,9 +24,9 @@ const faceRecognition: SectionConfigOverrides = {
       },
     ],
     restartRequired: [],
-    fieldOrder: ["enabled", "min_area"],
+    fieldOrder: ["enabled", "min_area", "share_with"],
     hiddenFields: [],
-    advancedFields: [],
+    advancedFields: ["share_with"],
     overrideFields: ["enabled", "min_area"],
   },
   global: {

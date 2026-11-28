@@ -138,6 +138,11 @@ class FaceRecognizer(ABC):
     def classify(self, face_image: np.ndarray) -> tuple[str, float] | None:
         pass
 
+    @abstractmethod
+    def embed(self, face_image: np.ndarray) -> np.ndarray | None:
+        """Return the embedding of a face crop, or None if it cannot be made yet."""
+        pass
+
     @redirect_output_to_logger(logger, logging.DEBUG)  # type: ignore[misc]
     def init_landmark_detector(self) -> None:
         landmark_model = os.path.join(MODEL_CACHE_DIR, "facedet/landmarkdet.yaml")
@@ -288,6 +293,47 @@ def build_class_mean(
     return np.asarray(stats.trim_mean(arr[keep], trim, axis=0))
 
 
+def cluster_embeddings(
+    embeddings: list[np.ndarray], threshold: float
+) -> list[list[int]]:
+    """Group embeddings that are likely to be the same face.
+
+    Each embedding joins the existing group whose mean it is most similar to,
+    provided the cosine similarity is at least ``threshold``, and otherwise
+    starts a new group.
+
+    Args:
+        embeddings: Face embeddings, in any scale.
+        threshold: Minimum cosine similarity to a group's mean to join it.
+
+    Returns:
+        Groups of indexes into ``embeddings``, largest group first.
+    """
+    groups: list[list[int]] = []
+    sums: list[np.ndarray] = []
+
+    for index, embedding in enumerate(embeddings):
+        unit = embedding / (np.linalg.norm(embedding) + 1e-9)
+        best_group = -1
+        best_similarity = threshold
+
+        for group_index, group_sum in enumerate(sums):
+            similarity = float(unit @ (group_sum / (np.linalg.norm(group_sum) + 1e-9)))
+
+            if similarity >= best_similarity:
+                best_group = group_index
+                best_similarity = similarity
+
+        if best_group == -1:
+            groups.append([index])
+            sums.append(unit.copy())
+        else:
+            groups[best_group].append(index)
+            sums[best_group] += unit
+
+    return sorted(groups, key=len, reverse=True)
+
+
 def similarity_to_confidence(
     cosine_similarity: float,
     median: float = 0.3,
@@ -387,6 +433,14 @@ class FaceNetRecognizer(FaceRecognizer):
                 self.mean_embs[name] = build_class_mean(embs)
 
         logger.debug("Finished building ArcFace model")
+
+    def embed(self, face_image: np.ndarray) -> np.ndarray | None:
+        if not self.landmark_detector:
+            return None
+
+        img = self.align_face(face_image, face_image.shape[1], face_image.shape[0])
+        embedding: np.ndarray = self.face_embedder([img])[0].squeeze()
+        return embedding
 
     def classify(self, face_image: np.ndarray) -> tuple[str, float] | None:
         if not self.landmark_detector:
@@ -514,6 +568,14 @@ class ArcFaceRecognizer(FaceRecognizer):
                 self.mean_embs[name] = build_class_mean(embs)
 
         logger.debug("Finished building ArcFace model")
+
+    def embed(self, face_image: np.ndarray) -> np.ndarray | None:
+        if not self.landmark_detector:
+            return None
+
+        img = self.align_for_embedding(face_image)
+        embedding: np.ndarray = self.face_embedder([img])[0].squeeze()  # type: ignore[arg-type]
+        return embedding
 
     def classify(self, face_image: np.ndarray) -> tuple[str, float] | None:
         if not self.landmark_detector:

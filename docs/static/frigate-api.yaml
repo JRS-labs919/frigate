@@ -1034,6 +1034,28 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
+  /faces/unknown_groups:
+    get:
+      tags:
+        - Classification
+      summary: Group unknown faces by person
+      description: |-
+        **Access:** Admin role required.
+
+        Groups the saved unknown face attempts that look like the same
+            person. Returns a list of groups, each a list of file names in the faces/train
+            directory, for people seen in more than one tracked object. Requires face
+            recognition to be enabled in the configuration.
+      operationId: get_unknown_face_groups_faces_unknown_groups_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /faces/reprocess:
     post:
       tags:

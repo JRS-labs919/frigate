@@ -19,12 +19,13 @@ from frigate.comms.event_metadata_updater import (
 )
 from frigate.comms.inter_process import InterProcessRequestor
 from frigate.config import FrigateConfig
-from frigate.config.classification import FaceAlignmentEnum
+from frigate.config.classification import FaceAlignmentEnum, ModelSizeEnum
 from frigate.const import FACE_DIR, MODEL_CACHE_DIR
 from frigate.data_processing.common.face.model import (
     ArcFaceRecognizer,
     FaceNetRecognizer,
     FaceRecognizer,
+    cluster_embeddings,
 )
 from frigate.types import TrackedObjectUpdateTypesEnum
 from frigate.util.builtin import EventsPerSecond, InferenceSpeed
@@ -40,6 +41,10 @@ logger = logging.getLogger(__name__)
 MAX_DETECTION_HEIGHT = 1080
 MAX_FACES_ATTEMPTS_AFTER_REC = 6
 MAX_FACE_ATTEMPTS = 12
+
+# Minimum cosine similarity for two unknown faces to be grouped as one person.
+# Kept well above the same/different crossover so strangers are not merged.
+UNKNOWN_GROUP_THRESHOLDS = {ModelSizeEnum.large: 0.45, ModelSizeEnum.small: 0.7}
 
 # Extra context kept around a detected face (as a fraction of its longest side)
 # so that five point alignment has real pixels to warp instead of black borders.
@@ -62,6 +67,10 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
         self.requires_face_detection = "face" not in self.config.objects.all_objects
         self.person_face_history: dict[str, list[tuple[str, float, int]]] = {}
         self.camera_current_people: dict[str, list[str]] = {}
+        # every person in view per camera and whether they have a sub label yet,
+        # used to share a recognition with cameras that view the same scene
+        self.camera_people: dict[str, dict[str, bool]] = {}
+        self.unknown_embeddings: dict[str, np.ndarray] = {}
         self.recognizer: FaceRecognizer
         self.faces_per_second = EventsPerSecond()
         self.inference_speed = InferenceSpeed(self.metrics.face_rec_speed)
@@ -208,6 +217,11 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
         self.metrics.face_rec_fps.value = self.faces_per_second.eps()
         camera = obj_data["camera"]
 
+        if obj_data.get("label") == "person":
+            self.camera_people.setdefault(camera, {})[obj_data["id"]] = bool(
+                obj_data.get("sub_label")
+            )
+
         if not self.config.cameras[camera].face_recognition.enabled:
             logger.debug(f"Face recognition disabled for camera {camera}, skipping")
             return
@@ -324,9 +338,14 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
         res = self.recognizer.classify(face_frame)
 
         if not res:
-            logger.debug(f"Face recognizer returned no result for {id}")
-            self.__update_metrics(datetime.datetime.now().timestamp() - start)
-            return
+            if not self._library_is_empty():
+                logger.debug(f"Face recognizer returned no result for {id}")
+                self.__update_metrics(datetime.datetime.now().timestamp() - start)
+                return
+
+            # nobody is registered yet, keep the face so it can be named from
+            # the recent recognitions in the UI
+            res = ("unknown", 0.0)
 
         sub_label, score = res
 
@@ -374,6 +393,8 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
                 (id, weighted_sub_label, weighted_score),
                 EventMetadataTypeEnum.sub_label.value,
             )
+            self.camera_people[camera][id] = True
+            self._share_recognition(camera, weighted_sub_label, weighted_score)
 
         self.__update_metrics(datetime.datetime.now().timestamp() - start)
 
@@ -460,6 +481,8 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
                 "message": "Successfully registered face.",
                 "success": True,
             }
+        elif topic == EmbeddingsRequestEnum.group_unknown_faces.value:
+            return {"success": True, "groups": self._group_unknown_faces()}
         elif topic == EmbeddingsRequestEnum.reprocess_face.value:
             current_file: str = request_data["image_file"]
             (id_time, id_rand, timestamp, _, _) = current_file.split("-")
@@ -509,7 +532,101 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
 
         return None
 
+    def _library_is_empty(self) -> bool:
+        """Whether no faces have been registered yet."""
+        if not os.path.isdir(FACE_DIR):
+            return True
+
+        return not any(
+            name != "train" and os.path.isdir(os.path.join(FACE_DIR, name))
+            for name in os.listdir(FACE_DIR)
+        )
+
+    def _group_unknown_faces(self) -> list[list[str]]:
+        """Group the saved unknown face attempts that look like the same person.
+
+        Returns:
+            Lists of file names in the train folder, one list per person who
+            was seen in more than one tracked object, most seen first.
+        """
+        folder = os.path.join(FACE_DIR, "train")
+
+        if not os.path.isdir(folder):
+            return []
+
+        files = sorted(
+            file
+            for file in os.listdir(folder)
+            if file.endswith(".webp") and file.split("-")[3:4] == ["unknown"]
+        )
+
+        # forget attempts that have been deleted or named since the last call
+        self.unknown_embeddings = {
+            file: embedding
+            for file, embedding in self.unknown_embeddings.items()
+            if file in files
+        }
+
+        for file in files:
+            if file in self.unknown_embeddings:
+                continue
+
+            img = cv2.imread(os.path.join(folder, file))
+
+            if img is None:
+                continue  # type: ignore[unreachable]
+
+            embedding = self.recognizer.embed(img)
+
+            if embedding is not None:
+                self.unknown_embeddings[file] = embedding
+
+        embedded = list(self.unknown_embeddings.keys())
+        groups = cluster_embeddings(
+            [self.unknown_embeddings[file] for file in embedded],
+            UNKNOWN_GROUP_THRESHOLDS[self.face_config.model_size],
+        )
+        named_groups = [[embedded[index] for index in group] for group in groups]
+
+        # the first two parts of a file name are the tracked object it came from
+        return [
+            group
+            for group in named_groups
+            if len({"-".join(file.split("-")[:2]) for file in group}) > 1
+        ]
+
+    def _share_recognition(self, camera: str, name: str | None, score: float) -> None:
+        """Name the same person on cameras that view the same scene.
+
+        A linked camera only gets the name when exactly one person is in view
+        there and that person has no sub label, so that a name can never land
+        on the wrong one of several people.
+        """
+        if name is None:
+            return
+
+        for linked in self.config.cameras[camera].face_recognition.share_with:
+            people = self.camera_people.get(linked, {})
+
+            if len(people) != 1:
+                continue
+
+            person_id, named = next(iter(people.items()))
+
+            if named:
+                continue
+
+            logger.debug(
+                f"Sharing face {name} from {camera} with {person_id} on {linked}"
+            )
+            self.sub_label_publisher.publish(
+                (person_id, name, score), EventMetadataTypeEnum.sub_label.value
+            )
+            people[person_id] = True
+
     def expire_object(self, object_id: str, camera: str) -> None:
+        self.camera_people.get(camera, {}).pop(object_id, None)
+
         if object_id in self.person_face_history:
             self.person_face_history.pop(object_id)
 

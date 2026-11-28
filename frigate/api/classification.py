@@ -89,6 +89,37 @@ def get_faces():
     return JSONResponse(status_code=200, content=face_dict)
 
 
+@router.get(
+    "/faces/unknown_groups",
+    dependencies=[Depends(require_role(["admin"]))],
+    summary="Group unknown faces by person",
+    description="""Groups the saved unknown face attempts that look like the same
+    person. Returns a list of groups, each a list of file names in the faces/train
+    directory, for people seen in more than one tracked object. Requires face
+    recognition to be enabled in the configuration.""",
+)
+def get_unknown_face_groups(request: Request):
+    if not request.app.frigate_config.face_recognition.enabled:
+        return JSONResponse(
+            status_code=400,
+            content={"message": "Face recognition is not enabled.", "success": False},
+        )
+
+    context: EmbeddingsContext = request.app.embeddings
+    response = context.group_unknown_faces()
+
+    if not isinstance(response, dict):
+        return JSONResponse(
+            status_code=500,
+            content={
+                "success": False,
+                "message": "Could not process request.",
+            },
+        )
+
+    return JSONResponse(status_code=200, content=response.get("groups", []))
+
+
 @router.post(
     "/faces/reprocess",
     dependencies=[Depends(require_role(["admin"]))],

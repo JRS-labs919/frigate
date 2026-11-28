@@ -1053,6 +1053,12 @@ cameras:
         # A higher value will zoom in more on a tracked object, but Frigate may lose tracking more quickly.
         # The value should be between 0.1 and 0.75
         zoom_factor: 0.3
+        # Optional: Part of the tracked object to keep in the middle of the frame (default: shown below)
+        # Use head when a second zoom lens that looks at the middle of the frame should capture faces.
+        aim: center
+        # Optional: Largest distance the aim point may drift from the middle of the frame before the camera moves,
+        # where 1.0 is the distance from the frame center to its edge. (default: automatic)
+        # aim_tolerance: 0.2
         # Optional: list of objects to track from labelmap.txt (default: shown below)
         track:
           - person

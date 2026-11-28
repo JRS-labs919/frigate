@@ -149,6 +149,10 @@
     "min_area": {
       "label": "Minimum face area",
       "description": "Minimum area (pixels) of a detected face box required to attempt recognition."
+    },
+    "share_with": {
+      "label": "Share recognitions with",
+      "description": "Other cameras that view the same scene, such as the wide lens of a dual lens camera. A face recognized on this camera also names the person on those cameras when exactly one person is in view there."
     }
   },
   "ffmpeg": {
@@ -816,6 +820,14 @@
       "zoom_factor": {
         "label": "Zoom factor",
         "description": "Control zoom level on tracked objects. Lower values keep more scene in view; higher values zoom in closer but may lose tracking. Values between 0.1 and 0.75."
+      },
+      "aim": {
+        "label": "Aim point",
+        "description": "Part of the tracked object to keep in the middle of the frame: center (the middle of the object) or head (near the top of the object, useful when a second zoom lens should capture faces)."
+      },
+      "aim_tolerance": {
+        "label": "Aim tolerance",
+        "description": "Largest distance the aim point may drift from the middle of the frame before the camera moves, where 1.0 is the distance from the frame center to its edge. Leave unset to use the automatic threshold."
       },
       "track": {
         "label": "Tracked objects",

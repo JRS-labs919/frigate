@@ -334,6 +334,11 @@ class CameraFaceRecognitionConfig(FrigateBaseModel):
         title="Minimum face area",
         description="Minimum area (pixels) of a detected face box required to attempt recognition.",
     )
+    share_with: list[str] = Field(
+        default_factory=list,
+        title="Share recognitions with",
+        description="Other cameras that view the same scene, such as the wide lens of a dual lens camera. A face recognized on this camera also names the person on those cameras when exactly one person is in view there.",
+    )
 
     model_config = ConfigDict(extra="forbid", protected_namespaces=())
 

@@ -229,6 +229,11 @@ class EmbeddingsContext:
             EmbeddingsRequestEnum.reprocess_face.value, {"image_file": face_file}
         )
 
+    def group_unknown_faces(self) -> dict[str, Any]:
+        return self.requestor.send_data(
+            EmbeddingsRequestEnum.group_unknown_faces.value, None
+        )
+
     def clear_face_classifier(self) -> None:
         self.requestor.send_data(
             EmbeddingsRequestEnum.clear_face_classifier.value, None

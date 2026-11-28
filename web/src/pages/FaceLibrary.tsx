@@ -721,8 +721,47 @@ function TrainingGrid({
 
   // face data
 
+  // unknown faces that look like the same person across several visits
+  const { data: unknownGroups } = useSWR<string[][]>(
+    // keyed on the number of attempts so the groups follow new faces
+    attemptImages.length > 0
+      ? ["faces/unknown_groups", { count: attemptImages.length }]
+      : null,
+    { revalidateOnFocus: false },
+  );
+
+  const personByFile = useMemo(() => {
+    const people: { [filename: string]: string } = {};
+
+    unknownGroups?.forEach((group, index) => {
+      group.forEach((filename) => {
+        people[filename] = `person-${index}`;
+      });
+    });
+
+    return people;
+  }, [unknownGroups]);
+
+  // the tracked object each card links to, which for a recurring unknown
+  // person is their most recent visit
+  const groupEventIds = useMemo(() => {
+    const eventIds: { [groupKey: string]: string } = {};
+
+    attemptImages.forEach((image) => {
+      const parts = image.split("-");
+      const eventId = `${parts[0]}-${parts[1]}`;
+      const key = personByFile[image] ?? eventId;
+
+      if (!eventIds[key] || eventId.localeCompare(eventIds[key]) > 0) {
+        eventIds[key] = eventId;
+      }
+    });
+
+    return eventIds;
+  }, [attemptImages, personByFile]);
+
   const faceGroups = useMemo(() => {
-    const groups: { [eventId: string]: ClassificationItemData[] } = {};
+    const groups: { [groupKey: string]: ClassificationItemData[] } = {};
 
     const faces = attemptImages
       .map((image) => {
@@ -747,19 +786,21 @@ function TrainingGrid({
       .sort((a, b) => a.eventId.localeCompare(b.eventId))
       .reverse()
       .forEach((face) => {
-        if (groups[face.eventId]) {
-          groups[face.eventId].push(face);
+        const key = personByFile[face.filename] ?? face.eventId;
+
+        if (groups[key]) {
+          groups[key].push(face);
         } else {
-          groups[face.eventId] = [face];
+          groups[key] = [face];
         }
       });
 
     return groups;
-  }, [attemptImages]);
+  }, [attemptImages, personByFile]);
 
   const eventIdsQuery = useMemo(
-    () => Object.keys(faceGroups).join(","),
-    [faceGroups],
+    () => [...new Set(Object.values(groupEventIds))].join(","),
+    [groupEventIds],
   );
 
   const { data: events } = useSWR<Event[]>([
@@ -803,7 +844,7 @@ function TrainingGrid({
       )}
     >
       {Object.entries(faceGroups).map(([key, group]) => {
-        const event = events?.find((ev) => ev.id == key);
+        const event = events?.find((ev) => ev.id == groupEventIds[key]);
         return (
           <div key={key} className="aspect-square w-full">
             <FaceAttemptGroup

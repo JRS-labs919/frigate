@@ -9,6 +9,7 @@ import numpy as np
 # the embeddings package has to be imported first, as the app does, because the
 # face model and the embeddings maintainer import each other
 import frigate.embeddings  # noqa: F401
+from frigate.comms.event_metadata_updater import EventMetadataTypeEnum
 from frigate.config.classification import FaceAlignmentEnum, FaceRecognitionConfig
 from frigate.data_processing.common.face.model import (
     ARCFACE_INPUT_SIZE,
@@ -16,7 +17,9 @@ from frigate.data_processing.common.face.model import (
     ArcFaceRecognizer,
     FivePointLandmarkDetector,
     align_face_five_point,
+    cluster_embeddings,
 )
+from frigate.data_processing.real_time.face import FaceRealTimeProcessor
 
 
 def _transform(
@@ -139,6 +142,144 @@ class TestArcFaceAlignmentSelection(unittest.TestCase):
 
         recognizer.five_point_detector.detect.assert_not_called()
         recognizer.align_face.assert_called_once()
+
+
+class TestShareRecognition(unittest.TestCase):
+    """A face read by the zoom lens names the person seen by the wide lens."""
+
+    def _processor(self) -> FaceRealTimeProcessor:
+        processor = FaceRealTimeProcessor.__new__(FaceRealTimeProcessor)
+        processor.config = MagicMock()
+        processor.config.cameras = {
+            "zoom": MagicMock(),
+            "wide": MagicMock(),
+        }
+        processor.config.cameras["zoom"].face_recognition.share_with = ["wide", "gone"]
+        processor.config.cameras["wide"].face_recognition.share_with = []
+        processor.sub_label_publisher = MagicMock()
+        processor.camera_people = {}
+        processor.person_face_history = {}
+        processor.camera_current_people = {}
+        return processor
+
+    def test_single_unnamed_person_gets_the_name(self) -> None:
+        processor = self._processor()
+        processor.camera_people = {"wide": {"wide_person": False}}
+
+        processor._share_recognition("zoom", "jake", 0.95)
+
+        processor.sub_label_publisher.publish.assert_called_once_with(
+            ("wide_person", "jake", 0.95), EventMetadataTypeEnum.sub_label.value
+        )
+        self.assertTrue(processor.camera_people["wide"]["wide_person"])
+
+    def test_nothing_shared_when_two_people_are_in_view(self) -> None:
+        processor = self._processor()
+        processor.camera_people = {"wide": {"first": False, "second": False}}
+
+        processor._share_recognition("zoom", "jake", 0.95)
+
+        processor.sub_label_publisher.publish.assert_not_called()
+
+    def test_existing_name_is_not_overwritten(self) -> None:
+        processor = self._processor()
+        processor.camera_people = {"wide": {"wide_person": True}}
+
+        processor._share_recognition("zoom", "jake", 0.95)
+
+        processor.sub_label_publisher.publish.assert_not_called()
+
+    def test_expired_person_is_forgotten(self) -> None:
+        processor = self._processor()
+        processor.camera_people = {"wide": {"left": False, "stayed": False}}
+
+        processor.expire_object("left", "wide")
+        processor._share_recognition("zoom", "jake", 0.95)
+
+        processor.sub_label_publisher.publish.assert_called_once_with(
+            ("stayed", "jake", 0.95), EventMetadataTypeEnum.sub_label.value
+        )
+
+
+def _direction(axis: int, lean: float = 0.0) -> np.ndarray:
+    """A 4D unit-ish vector along one axis, optionally leaning toward the next."""
+    vector = np.zeros(4, dtype=np.float32)
+    vector[axis] = 1.0
+    vector[(axis + 1) % 4] = lean
+    return vector
+
+
+class TestClusterEmbeddings(unittest.TestCase):
+    def test_similar_embeddings_share_a_group(self) -> None:
+        embeddings = [
+            _direction(0),
+            _direction(1),
+            _direction(0, 0.2) * 5,  # scale must not matter
+            _direction(0, -0.2),
+            _direction(1, 0.1),
+        ]
+
+        groups = cluster_embeddings(embeddings, threshold=0.8)
+
+        self.assertEqual(groups, [[0, 2, 3], [1, 4]])
+
+    def test_dissimilar_embeddings_stay_apart(self) -> None:
+        groups = cluster_embeddings([_direction(i) for i in range(3)], threshold=0.5)
+
+        self.assertEqual(sorted(groups), [[0], [1], [2]])
+
+    def test_no_embeddings(self) -> None:
+        self.assertEqual(cluster_embeddings([], threshold=0.5), [])
+
+
+class TestGroupUnknownFaces(unittest.TestCase):
+    def _processor(self, embeddings: dict[str, np.ndarray]) -> FaceRealTimeProcessor:
+        processor = FaceRealTimeProcessor.__new__(FaceRealTimeProcessor)
+        processor.face_config = FaceRecognitionConfig(model_size="large")
+        processor.unknown_embeddings = {"deleted.webp": _direction(3)}
+        processor.recognizer = MagicMock()
+        processor.recognizer.embed.side_effect = lambda img: embeddings[img]
+        return processor
+
+    def test_only_people_seen_in_several_objects_are_grouped(self) -> None:
+        embeddings = {
+            # the same stranger in two tracked objects
+            "1.1-aaa-10.0-unknown-0.5.webp": _direction(0),
+            "2.2-bbb-20.0-unknown-0.4.webp": _direction(0, 0.1),
+            # one visit by somebody else, two frames of the same object
+            "3.3-ccc-30.0-unknown-0.3.webp": _direction(1),
+            "3.3-ccc-31.0-unknown-0.3.webp": _direction(1, 0.1),
+            # a recognized face is not unknown and must be left alone
+            "4.4-ddd-40.0-jake-0.95.webp": _direction(0),
+        }
+        processor = self._processor(embeddings)
+
+        with (
+            patch("frigate.data_processing.real_time.face.os.path.isdir") as isdir,
+            patch("frigate.data_processing.real_time.face.os.listdir") as listdir,
+            patch("frigate.data_processing.real_time.face.cv2.imread") as imread,
+        ):
+            isdir.return_value = True
+            listdir.return_value = list(embeddings.keys())
+            # hand the file name through so the fake embedder can look it up
+            imread.side_effect = lambda path: path.rsplit("/", 1)[-1]
+
+            groups = processor._group_unknown_faces()
+
+        self.assertEqual(
+            groups,
+            [["1.1-aaa-10.0-unknown-0.5.webp", "2.2-bbb-20.0-unknown-0.4.webp"]],
+        )
+        self.assertNotIn("deleted.webp", processor.unknown_embeddings)
+        self.assertNotIn("4.4-ddd-40.0-jake-0.95.webp", processor.unknown_embeddings)
+
+    def test_missing_train_folder_gives_no_groups(self) -> None:
+        processor = self._processor({})
+
+        with patch("frigate.data_processing.real_time.face.os.path.isdir") as isdir:
+            isdir.return_value = False
+
+            self.assertEqual(processor._group_unknown_faces(), [])
 
 
 if __name__ == "__main__":
