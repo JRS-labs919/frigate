@@ -34,8 +34,8 @@
     "aria": "Select recent recognitions",
     "empty": "There are no recent face recognition attempts",
     "emptyNoLibrary": {
-      "title": "Upload a face",
-      "description": "You must add at least one face to the library for face recognition to function."
+      "title": "No faces yet",
+      "description": "Faces seen by your cameras will appear here so you can name them. You can also upload a photo to add someone now."
     }
   },
   "deleteFaceLibrary": {
