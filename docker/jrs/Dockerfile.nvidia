@@ -1,0 +1,20 @@
+# Add NVIDIA GPU inference to a fork image, the same way the upstream
+# tensorrt image does: swap onnxruntime for onnxruntime-gpu and install the
+# CUDA libraries it needs. Build the overlay image first, then from the
+# repository root:
+#   docker build -f docker/jrs/Dockerfile.nvidia --build-arg BASE=frigate-jrs:<tag> -t frigate-jrs:<tag>-nvidia .
+ARG BASE=frigate-jrs:latest
+FROM ${BASE}
+ARG PIP_BREAK_SYSTEM_PACKAGES=1
+
+COPY docker/tensorrt/requirements-amd64.txt /tmp/requirements-tensorrt.txt
+COPY docker/main/requirements-wheels.txt /tmp/requirements-wheels.txt
+
+# remove dependencies from the constraints that have type constraints
+RUN sed -i '/\[.*\]/d' /tmp/requirements-wheels.txt \
+    && pip3 uninstall -y onnxruntime \
+    && pip3 install --no-cache-dir -U -c /tmp/requirements-wheels.txt -r /tmp/requirements-tensorrt.txt \
+    && rm /tmp/requirements-tensorrt.txt /tmp/requirements-wheels.txt
+
+COPY docker/tensorrt/detector/rootfs/etc/ld.so.conf.d /etc/ld.so.conf.d
+RUN ldconfig
