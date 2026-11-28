@@ -17,6 +17,7 @@ const onvif: SectionConfigOverrides = {
       "tls_insecure",
       "ignore_time_mismatch",
       "emulated_relative_move",
+      "reolink",
       "autotracking",
     ],
     hiddenFields: [
@@ -27,11 +28,14 @@ const onvif: SectionConfigOverrides = {
       "tls_insecure",
       "ignore_time_mismatch",
       "emulated_relative_move",
+      "reolink",
     ],
     overrideFields: [],
     restartRequired: [
       "autotracking.calibrate_on_startup",
       "emulated_relative_move.enabled",
+      "reolink.enabled",
+      "reolink.port",
     ],
     fieldMessages: [
       {

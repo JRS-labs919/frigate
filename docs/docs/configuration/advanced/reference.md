@@ -1012,6 +1012,16 @@ cameras:
       # Optional: Ignores time synchronization mismatches between the camera and the server during authentication.
       # Using NTP on both ends is recommended and this should only be set to True in a "safe" environment due to the security risk it represents.
       ignore_time_mismatch: False
+      # Optional: Reolink HTTP API, which offers controls that ONVIF does not.
+      # It uses the ONVIF host, user and password.
+      reolink:
+        # Optional: Enable the Reolink API for this camera (default: shown below)
+        enabled: False
+        # Optional: Port of the camera's web interface. Port 80 uses HTTP, any other port HTTPS (default: shown below)
+        port: 443
+        # Optional: Turn the camera's built-in smart tracking off while Frigate autotracking is on,
+        # and back on while Frigate autotracking is off (default: shown below)
+        manage_tracking: True
       # Optional: Emulate FOV relative moves with timed continuous moves, for cameras (such as Reolink)
       # that only support continuous pan/tilt. This is required for autotracking on those cameras.
       emulated_relative_move:

@@ -146,6 +146,24 @@ class EmulatedRelativeMoveConfig(FrigateBaseModel):
     )
 
 
+class ReolinkConfig(FrigateBaseModel):
+    enabled: bool = Field(
+        default=False,
+        title="Use the Reolink API",
+        description="Also talk to this camera over the Reolink HTTP API, using the ONVIF host, username and password.",
+    )
+    port: int = Field(
+        default=443,
+        title="Reolink API port",
+        description="Port of the camera's web interface. Port 80 uses HTTP, any other port uses HTTPS.",
+    )
+    manage_tracking: bool = Field(
+        default=True,
+        title="Manage camera tracking",
+        description="Turn the camera's built-in smart tracking off while Frigate autotracking is on so the two do not fight, and back on while Frigate autotracking is off.",
+    )
+
+
 class OnvifConfig(FrigateBaseModel):
     host: EnvString = Field(
         default="",
@@ -181,6 +199,11 @@ class OnvifConfig(FrigateBaseModel):
         default_factory=PtzAutotrackConfig,
         title="Autotracking",
         description="Automatically track moving objects and keep them centered in the frame using PTZ camera movements.",
+    )
+    reolink: ReolinkConfig = Field(
+        default_factory=ReolinkConfig,
+        title="Reolink API",
+        description="Settings for the Reolink HTTP API, which offers controls that ONVIF does not.",
     )
     emulated_relative_move: EmulatedRelativeMoveConfig = Field(
         default_factory=EmulatedRelativeMoveConfig,

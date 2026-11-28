@@ -20,9 +20,13 @@ from frigate.config.camera.updater import (
     CameraConfigUpdateEnum,
     CameraConfigUpdateSubscriber,
 )
+from frigate.ptz.reolink import ReolinkApi
 from frigate.util.builtin import find_by_key
 
 logger = logging.getLogger(__name__)
+
+# how long to wait before trying a failed Reolink API change again
+REOLINK_RETRY_SECONDS = 60
 
 
 class OnvifCommandEnum(str, Enum):
@@ -61,6 +65,9 @@ class OnvifController:
         self.loop = asyncio.new_event_loop()
         self.loop_thread = threading.Thread(target=self._run_event_loop, daemon=True)
         self.loop_thread.start()
+
+        self.reolink_apis: dict[str, ReolinkApi] = {}
+        self.reolink_tracking: dict[str, dict[str, Any]] = {}
 
         self.camera_configs = {}
         for cam_name, cam in config.cameras.items():
@@ -104,6 +111,50 @@ class OnvifController:
                             await self._reinit_camera(cam_name)
             except Exception:
                 logger.error("Error checking for ONVIF config updates")
+
+            try:
+                await self._sync_reolink_tracking()
+            except Exception:
+                logger.exception("Error syncing Reolink smart tracking")
+
+    async def _sync_reolink_tracking(self) -> None:
+        """Keep each Reolink camera's own tracking opposite to Frigate's.
+
+        Two trackers steering one camera fight each other, so the camera's
+        smart tracking is off while Frigate autotracking is on and on while it
+        is off. Only acts when the wanted state changes or a change failed.
+        """
+        now = time.monotonic()
+
+        for cam_name, cam in self.camera_configs.items():
+            reolink = cam.onvif.reolink
+
+            if not (reolink.enabled and reolink.manage_tracking and cam.onvif.host):
+                continue
+
+            wanted = not cam.onvif.autotracking.enabled
+            state = self.reolink_tracking.setdefault(
+                cam_name, {"applied": None, "retry_at": 0.0}
+            )
+
+            if state["applied"] == wanted or now < state["retry_at"]:
+                continue
+
+            if cam_name not in self.reolink_apis:
+                self.reolink_apis[cam_name] = ReolinkApi(
+                    cam.onvif.host,
+                    reolink.port,
+                    cam.onvif.user or "",
+                    cam.onvif.password or "",
+                )
+
+            if await self.reolink_apis[cam_name].set_smart_track(wanted):
+                state["applied"] = wanted
+                logger.info(
+                    f"{cam_name}: camera smart tracking turned {'on' if wanted else 'off'}"
+                )
+            else:
+                state["retry_at"] = now + REOLINK_RETRY_SECONDS
 
     async def _close_camera(self, cam_name: str) -> None:
         """Close the ONVIF client session for a camera."""

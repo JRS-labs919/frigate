@@ -854,6 +854,22 @@
         "description": "Internal field to track whether autotracking was enabled in configuration."
       }
     },
+    "reolink": {
+      "label": "Reolink API",
+      "description": "Settings for the Reolink HTTP API, which offers controls that ONVIF does not.",
+      "enabled": {
+        "label": "Use the Reolink API",
+        "description": "Also talk to this camera over the Reolink HTTP API, using the ONVIF host, username and password."
+      },
+      "port": {
+        "label": "Reolink API port",
+        "description": "Port of the camera's web interface. Port 80 uses HTTP, any other port uses HTTPS."
+      },
+      "manage_tracking": {
+        "label": "Manage camera tracking",
+        "description": "Turn the camera's built-in smart tracking off while Frigate autotracking is on so the two do not fight, and back on while Frigate autotracking is off."
+      }
+    },
     "emulated_relative_move": {
       "label": "Emulated relative moves",
       "description": "Settings for emulating relative moves on cameras that only support continuous pan/tilt.",
