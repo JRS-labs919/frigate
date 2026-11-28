@@ -20,11 +20,13 @@ from norfair.camera_motion import (
 from frigate.camera import PTZMetrics
 from frigate.comms.dispatcher import Dispatcher
 from frigate.config import CameraConfig, FrigateConfig, ZoomingModeEnum
+from frigate.config.camera.onvif import AutotrackAimEnum
 from frigate.config.camera.updater import (
     CameraConfigUpdateEnum,
     CameraConfigUpdateSubscriber,
 )
 from frigate.const import (
+    AUTOTRACKING_HEAD_FRACTION,
     AUTOTRACKING_MAX_AREA_RATIO,
     AUTOTRACKING_MAX_MOVE_METRICS,
     AUTOTRACKING_MOTION_MAX_POINTS,
@@ -776,10 +778,11 @@ class PtzAutoTracker:
             camera, obj
         )
 
+        aim_x, aim_y = self._aim_point(camera, obj.obj_data["box"])
         centroid_distance = np.linalg.norm(
             [
-                obj.obj_data["centroid"][0] - camera_config.detect.width / 2,
-                obj.obj_data["centroid"][1] - camera_config.detect.height / 2,
+                aim_x - camera_config.detect.width / 2,
+                aim_y - camera_config.detect.height / 2,
             ]
         )
 
@@ -1009,6 +1012,23 @@ class PtzAutoTracker:
             logger.debug(f"{camera}: Valid velocity ")
             return True, velocities.flatten()
 
+    def _aim_point(self, camera: str, box) -> tuple[float, float]:
+        """Return the pixel in a bounding box that tracking keeps centered.
+
+        Args:
+            camera: The camera being tracked on.
+            box: The object's bounding box as (x_min, y_min, x_max, y_max).
+
+        Returns:
+            The (x, y) aim point in detect frame pixels.
+        """
+        aim_x = (box[0] + box[2]) / 2
+
+        if self.config.cameras[camera].onvif.autotracking.aim == AutotrackAimEnum.head:
+            return aim_x, box[1] + AUTOTRACKING_HEAD_FRACTION * (box[3] - box[1])
+
+        return aim_x, (box[1] + box[3]) / 2
+
     def _get_distance_threshold(self, camera: str, obj: TrackedObject):
         # Returns true if Euclidean distance from object to center of frame is
         # less than 10% of the of the larger dimension (width or height) of the frame,
@@ -1040,6 +1060,14 @@ class PtzAutoTracker:
             else 0.03
         )
         distance_threshold = percentage * max_frame * scaling_factor
+
+        aim_tolerance = camera_config.onvif.autotracking.aim_tolerance
+
+        if aim_tolerance is not None:
+            # a second lens with a narrower view needs the object held tighter
+            distance_threshold = min(
+                distance_threshold, aim_tolerance * camera_config.detect.width / 2
+            )
 
         logger.debug(f"{camera}: Distance threshold: {distance_threshold}")
 
@@ -1190,8 +1218,7 @@ class PtzAutoTracker:
         predicted_box = obj.obj_data["box"]
         zoom_predicted_box = obj.obj_data["box"]
 
-        centroid_x = obj.obj_data["centroid"][0]
-        centroid_y = obj.obj_data["centroid"][1]
+        centroid_x, centroid_y = self._aim_point(camera, obj.obj_data["box"])
 
         # Normalize coordinates. top right of the fov is (1,1), center is (0,0), bottom left is (-1, -1).
         pan = ((centroid_x / camera_width) - 0.5) * 2
@@ -1222,8 +1249,7 @@ class PtzAutoTracker:
 
                 predicted_box = np.round(predicted_box).astype(int)
 
-                centroid_x = round((predicted_box[0] + predicted_box[2]) / 2)
-                centroid_y = round((predicted_box[1] + predicted_box[3]) / 2)
+                centroid_x, centroid_y = self._aim_point(camera, predicted_box)
 
                 # recalculate pan and tilt with new centroid
                 pan = ((centroid_x / camera_width) - 0.5) * 2
@@ -1269,8 +1295,7 @@ class PtzAutoTracker:
 
                 zoom_predicted_box = np.round(zoom_predicted_box).astype(int)
 
-                centroid_x = round((zoom_predicted_box[0] + zoom_predicted_box[2]) / 2)
-                centroid_y = round((zoom_predicted_box[1] + zoom_predicted_box[3]) / 2)
+                centroid_x, centroid_y = self._aim_point(camera, zoom_predicted_box)
 
                 # recalculate pan and tilt with new centroid
                 pan = ((centroid_x / camera_width) - 0.5) * 2

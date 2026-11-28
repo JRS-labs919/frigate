@@ -126,5 +126,51 @@ class TestAutotrackerMetricSync(unittest.TestCase):
         tracker.check_for_updates()
 
 
+def _aim_tracker(**autotracking: object) -> PtzAutoTracker:
+    """A tracker with only the state the aim calculations read."""
+    config = _config(autotracking_enabled=True)
+
+    for key, value in autotracking.items():
+        setattr(config.cameras[CAMERA].onvif.autotracking, key, value)
+
+    tracker = PtzAutoTracker.__new__(PtzAutoTracker)
+    tracker.config = config
+    tracker.tracked_object_metrics = {CAMERA: {"valid_velocity": False}}
+    return tracker
+
+
+class TestAutotrackAim(unittest.TestCase):
+    """A second zoom lens only sees the middle of the wide view, so tracking can
+    aim at the head and hold it tighter than the automatic threshold does."""
+
+    BOX = (800, 200, 1000, 800)
+
+    def test_center_aim_is_the_box_centroid(self) -> None:
+        tracker = _aim_tracker()
+
+        self.assertEqual(tracker._aim_point(CAMERA, self.BOX), (900, 500))
+
+    def test_head_aim_is_near_the_top_of_the_box(self) -> None:
+        tracker = _aim_tracker(aim="head")
+
+        aim_x, aim_y = tracker._aim_point(CAMERA, self.BOX)
+
+        self.assertEqual(aim_x, 900)
+        self.assertAlmostEqual(aim_y, 272)
+
+    def test_aim_tolerance_caps_the_distance_threshold(self) -> None:
+        obj = MagicMock()
+        obj.obj_data = {"box": self.BOX}
+
+        automatic = _aim_tracker()._get_distance_threshold(CAMERA, obj)
+        capped = _aim_tracker(aim_tolerance=0.05)._get_distance_threshold(CAMERA, obj)
+        loose = _aim_tracker(aim_tolerance=1.0)._get_distance_threshold(CAMERA, obj)
+
+        # 0.05 of the 960 px from the center to the edge of a 1920 wide frame
+        self.assertAlmostEqual(capped, 48)
+        self.assertGreater(automatic, capped)
+        self.assertEqual(loose, automatic)
+
+
 if __name__ == "__main__":
     unittest.main()

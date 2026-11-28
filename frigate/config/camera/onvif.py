@@ -15,6 +15,11 @@ class ZoomingModeEnum(str, Enum):
     relative = "relative"
 
 
+class AutotrackAimEnum(str, Enum):
+    center = "center"
+    head = "head"
+
+
 class PtzAutotrackConfig(FrigateBaseModel):
     enabled: bool = Field(
         default=False,
@@ -37,6 +42,18 @@ class PtzAutotrackConfig(FrigateBaseModel):
         description="Control zoom level on tracked objects. Lower values keep more scene in view; higher values zoom in closer but may lose tracking. Values between 0.1 and 0.75.",
         ge=0.1,
         le=0.75,
+    )
+    aim: AutotrackAimEnum = Field(
+        default=AutotrackAimEnum.center,
+        title="Aim point",
+        description="Part of the tracked object to keep in the middle of the frame: center (the middle of the object) or head (near the top of the object, useful when a second zoom lens should capture faces).",
+    )
+    aim_tolerance: float | None = Field(
+        default=None,
+        gt=0.0,
+        le=1.0,
+        title="Aim tolerance",
+        description="Largest distance the aim point may drift from the middle of the frame before the camera moves, where 1.0 is the distance from the frame center to its edge. Leave unset to use the automatic threshold.",
     )
     track: list[str] = Field(
         default=DEFAULT_TRACKED_OBJECTS,
