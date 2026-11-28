@@ -737,7 +737,10 @@ class OnvifController:
 
         try:
             await ptz.ContinuousMove(move_request)
-            await asyncio.sleep(min(move_time, emulated.max_duration))
+            # the camera coasts for stop_latency after the stop is sent
+            await asyncio.sleep(
+                min(max(move_time - emulated.stop_latency, 0), emulated.max_duration)
+            )
         except (Fault, ONVIFError, TransportError) as e:
             logger.warning(
                 f"Onvif emulated relative move for {camera_name} failed: {e}"

@@ -115,6 +115,12 @@ class EmulatedRelativeMoveConfig(FrigateBaseModel):
         title="Tilt rate",
         description="How far the image tilts per second at the configured velocity, where 1.0 moves the frame center to the frame edge.",
     )
+    stop_latency: float = Field(
+        default=0.0,
+        ge=0.0,
+        title="Stop latency",
+        description="Seconds the camera keeps moving after it is told to stop. This is subtracted from the time an emulated move runs.",
+    )
     max_duration: float = Field(
         default=3.0,
         gt=0.0,

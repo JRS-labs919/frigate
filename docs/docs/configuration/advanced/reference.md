@@ -1023,6 +1023,8 @@ cameras:
         # where 1.0 moves the frame center to the frame edge (default: shown below)
         pan_rate: 0.5
         tilt_rate: 0.5
+        # Optional: Seconds the camera keeps moving after it is told to stop (default: shown below)
+        stop_latency: 0.0
         # Optional: Longest time in seconds a single emulated move may run (default: shown below)
         max_duration: 3.0
       # Optional: ONVIF media profile to use for PTZ control, matched by token or name. (default: shown below)

@@ -323,6 +323,16 @@ class TestEmulatedRelativeMove(unittest.IsolatedAsyncioTestCase):
 
         sleep.assert_awaited_once_with(2.0)
 
+    async def test_stop_latency_shortens_the_move(self) -> None:
+        controller = _make_emulated_controller(pan_rate=0.5, stop_latency=0.25)
+
+        with patch("frigate.ptz.onvif.asyncio.sleep", new=AsyncMock()) as sleep:
+            await controller._move_relative(CAMERA, 0.5, 0, 0, 1)
+            await controller._move_relative(CAMERA, 0.05, 0, 0, 1)
+
+        # 1.0s of travel less the coast, and a move shorter than the coast is a tap
+        self.assertEqual([call.args[0] for call in sleep.await_args_list], [0.75, 0])
+
     async def test_zero_move_does_not_touch_the_camera(self) -> None:
         controller = _make_emulated_controller()
         ptz = controller.cams[CAMERA]["ptz"]
