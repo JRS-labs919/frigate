@@ -699,6 +699,9 @@ face_recognition:
   save_attempts: 200
   # Optional: Apply a blur quality filter to adjust confidence based on the blur level of the image (default: shown below)
   blur_confidence_filter: True
+  # Optional: How faces are aligned before embedding with the large model (default: shown below)
+  # five_point warps the face onto the standard ArcFace landmark template, legacy keeps the original eye based rotation.
+  alignment: five_point
   # Optional: Set the model size used face recognition. (default: shown below)
   model_size: small
   # Optional: Target a specific device to run the model (default: shown below)
@@ -1009,6 +1012,19 @@ cameras:
       # Optional: Ignores time synchronization mismatches between the camera and the server during authentication.
       # Using NTP on both ends is recommended and this should only be set to True in a "safe" environment due to the security risk it represents.
       ignore_time_mismatch: False
+      # Optional: Emulate FOV relative moves with timed continuous moves, for cameras (such as Reolink)
+      # that only support continuous pan/tilt. This is required for autotracking on those cameras.
+      emulated_relative_move:
+        # Optional: Enable emulated relative moves (default: shown below)
+        enabled: False
+        # Optional: Continuous move velocity from 0 to 1 used for emulated moves (default: shown below)
+        velocity: 0.5
+        # Optional: How far the image pans and tilts per second at that velocity,
+        # where 1.0 moves the frame center to the frame edge (default: shown below)
+        pan_rate: 0.5
+        tilt_rate: 0.5
+        # Optional: Longest time in seconds a single emulated move may run (default: shown below)
+        max_duration: 3.0
       # Optional: ONVIF media profile to use for PTZ control, matched by token or name. (default: shown below)
       # If not set, the first profile with valid PTZ configuration is selected automatically.
       # Use this when your camera has multiple ONVIF profiles and you need to select a specific one.

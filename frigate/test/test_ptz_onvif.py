@@ -15,8 +15,9 @@ Also covers the inverse direction: the ptz movement timestamps must not be writt
 for a camera that has autotracking off, because nothing clears them back out.
 """
 
+import asyncio
 import unittest
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from frigate.camera import PTZMetrics
 from frigate.config import FrigateConfig
@@ -232,6 +233,117 @@ class TestManualRelativeMoveMetrics(unittest.IsolatedAsyncioTestCase):
                 1001.0, metrics.start_time.value, metrics.stop_time.value
             )
         )
+
+
+def _emulated_config(**emulated: float) -> FrigateConfig:
+    config = _config(autotracking_enabled=False)
+    settings = config.cameras[CAMERA].onvif.emulated_relative_move
+    settings.enabled = True
+
+    for key, value in emulated.items():
+        setattr(settings, key, value)
+
+    return config
+
+
+def _make_emulated_controller(**emulated: float) -> OnvifController:
+    """An initialized controller for a camera that only has continuous moves."""
+    config = _emulated_config(**emulated)
+    controller = OnvifController.__new__(OnvifController)
+    controller.config = config
+    controller.camera_configs = {CAMERA: config.cameras[CAMERA]}
+    controller.failed_cams = {}
+
+    ptz = MagicMock()
+    ptz.ContinuousMove = AsyncMock()
+    ptz.RelativeMove = AsyncMock()
+    ptz.Stop = AsyncMock()
+    move_request = MagicMock()
+    move_request.ProfileToken = "profile_1"
+    controller.cams = {
+        CAMERA: {
+            "init": True,
+            "active": False,
+            "ptz": ptz,
+            "features": ["pt", "pt-r-fov"],
+            "emulated_relative": True,
+            "move_request": move_request,
+        }
+    }
+    controller.ptz_metrics = {CAMERA: PTZMetrics(autotracker_enabled=False)}
+    return controller
+
+
+class TestEmulatedRelativeMove(unittest.IsolatedAsyncioTestCase):
+    """Cameras with only continuous pan/tilt (Reolink) get relative moves from a
+    timed continuous move followed by a stop."""
+
+    async def test_feature_advertised_only_when_enabled(self) -> None:
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled):
+                controller = _make_controller(autotracking_enabled=False)
+                controller.config.cameras[
+                    CAMERA
+                ].onvif.emulated_relative_move.enabled = enabled
+
+                self.assertTrue(await controller._init_onvif(CAMERA))
+
+                features = controller.cams[CAMERA]["features"]
+                self.assertEqual("pt-r-fov" in features, enabled)
+                self.assertEqual(
+                    controller.cams[CAMERA].get("emulated_relative", False), enabled
+                )
+
+    async def test_move_runs_for_distance_over_rate_then_stops(self) -> None:
+        controller = _make_emulated_controller(
+            velocity=0.4, pan_rate=0.5, tilt_rate=0.25
+        )
+        ptz = controller.cams[CAMERA]["ptz"]
+
+        with patch("frigate.ptz.onvif.asyncio.sleep", new=AsyncMock()) as sleep:
+            await controller._move_relative(CAMERA, 0.5, -0.125, 0, 1)
+
+        # pan needs 1.0s and tilt 0.5s, so tilt runs at half velocity
+        sleep.assert_awaited_once_with(1.0)
+        velocity = controller.cams[CAMERA]["move_request"].Velocity["PanTilt"]
+        self.assertAlmostEqual(velocity["x"], 0.4)
+        self.assertAlmostEqual(velocity["y"], -0.2)
+        ptz.ContinuousMove.assert_awaited_once()
+        ptz.Stop.assert_awaited_once_with(
+            {"ProfileToken": "profile_1", "PanTilt": True, "Zoom": False}
+        )
+        ptz.RelativeMove.assert_not_awaited()
+        self.assertFalse(controller.cams[CAMERA]["active"])
+
+    async def test_move_duration_is_capped(self) -> None:
+        controller = _make_emulated_controller(pan_rate=0.1, max_duration=2.0)
+
+        with patch("frigate.ptz.onvif.asyncio.sleep", new=AsyncMock()) as sleep:
+            await controller._move_relative(CAMERA, -1.0, 0, 0, 1)
+
+        sleep.assert_awaited_once_with(2.0)
+
+    async def test_zero_move_does_not_touch_the_camera(self) -> None:
+        controller = _make_emulated_controller()
+        ptz = controller.cams[CAMERA]["ptz"]
+
+        await controller._move_relative(CAMERA, 0, 0, 0, 1)
+
+        ptz.ContinuousMove.assert_not_awaited()
+        ptz.Stop.assert_not_awaited()
+        self.assertFalse(controller.cams[CAMERA]["active"])
+
+    async def test_camera_is_stopped_when_the_move_is_cancelled(self) -> None:
+        controller = _make_emulated_controller()
+        ptz = controller.cams[CAMERA]["ptz"]
+        cancelled = AsyncMock(side_effect=asyncio.CancelledError)
+
+        with patch("frigate.ptz.onvif.asyncio.sleep", new=cancelled):
+            with self.assertRaises(asyncio.CancelledError):
+                await controller._move_relative(CAMERA, 0.5, 0, 0, 1)
+
+        ptz.Stop.assert_awaited_once()
+        self.assertFalse(controller.cams[CAMERA]["active"])
 
 
 if __name__ == "__main__":

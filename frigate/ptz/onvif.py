@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 import threading
 import time
 from enum import Enum
@@ -542,6 +543,16 @@ class OnvifController:
             self.cams[camera_name]["relative_fov_range"] = (
                 ptz_config.Spaces.RelativePanTiltTranslationSpace[fov_space_id]
             )
+        elif (
+            self.config.cameras[camera_name].onvif.emulated_relative_move.enabled
+            and "pt" in supported_features
+        ):
+            # the camera has no relative move, so timed continuous moves stand in
+            supported_features.append("pt-r-fov")
+            self.cams[camera_name]["emulated_relative"] = True
+            logger.info(
+                f"{camera_name}: emulating relative moves with continuous moves"
+            )
 
         self.cams[camera_name]["features"] = supported_features
         self.cams[camera_name]["init"] = True
@@ -637,6 +648,10 @@ class OnvifController:
             ].frame_time.value
             self.ptz_metrics[camera_name].stop_time.value = 0
 
+        if self.cams[camera_name].get("emulated_relative"):
+            await self._move_relative_emulated(camera_name, pan, tilt)
+            return
+
         move_request = self.cams[camera_name]["relative_move_request"]
 
         # function takes in -1 to 1 for pan and tilt, interpolate to the values of the camera.
@@ -689,6 +704,59 @@ class OnvifController:
             del move_request["Translation"]["Zoom"]
 
         self.cams[camera_name]["active"] = False
+
+    async def _move_relative_emulated(
+        self, camera_name: str, pan: float, tilt: float
+    ) -> None:
+        """Approximate a FOV relative move with a timed continuous move.
+
+        Args:
+            camera_name: The camera to move.
+            pan: Pan distance from -1 to 1, where 1 moves the center to the right edge.
+            tilt: Tilt distance from -1 to 1, where 1 moves the center to the top edge.
+        """
+        emulated = self.config.cameras[camera_name].onvif.emulated_relative_move
+        pan_time = abs(pan) / emulated.pan_rate
+        tilt_time = abs(tilt) / emulated.tilt_rate
+        move_time = max(pan_time, tilt_time)
+
+        if move_time == 0:
+            self.cams[camera_name]["active"] = False
+            return
+
+        # the longer axis runs at the configured velocity and the shorter one is
+        # slowed so that both finish together
+        move_request = self.cams[camera_name]["move_request"]
+        move_request.Velocity = {
+            "PanTilt": {
+                "x": math.copysign(emulated.velocity * pan_time / move_time, pan),
+                "y": math.copysign(emulated.velocity * tilt_time / move_time, tilt),
+            }
+        }
+        ptz = self.cams[camera_name]["ptz"]
+
+        try:
+            await ptz.ContinuousMove(move_request)
+            await asyncio.sleep(min(move_time, emulated.max_duration))
+        except (Fault, ONVIFError, TransportError) as e:
+            logger.warning(
+                f"Onvif emulated relative move for {camera_name} failed: {e}"
+            )
+        finally:
+            # always stop, a continuous move left running would drive the camera
+            # to its limit
+            try:
+                await ptz.Stop(
+                    {
+                        "ProfileToken": move_request.ProfileToken,
+                        "PanTilt": True,
+                        "Zoom": False,
+                    }
+                )
+            except (Fault, ONVIFError, TransportError) as e:
+                logger.error(f"Onvif failed to stop {camera_name}: {e}")
+
+            self.cams[camera_name]["active"] = False
 
     async def _move_to_preset(self, camera_name: str, preset: str) -> None:
         preset = preset.lower()

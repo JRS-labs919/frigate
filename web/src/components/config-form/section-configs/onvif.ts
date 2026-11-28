@@ -16,15 +16,23 @@ const onvif: SectionConfigOverrides = {
       "profile",
       "tls_insecure",
       "ignore_time_mismatch",
+      "emulated_relative_move",
       "autotracking",
     ],
     hiddenFields: [
       "autotracking.enabled_in_config",
       "autotracking.movement_weights",
     ],
-    advancedFields: ["tls_insecure", "ignore_time_mismatch"],
+    advancedFields: [
+      "tls_insecure",
+      "ignore_time_mismatch",
+      "emulated_relative_move",
+    ],
     overrideFields: [],
-    restartRequired: ["autotracking.calibrate_on_startup"],
+    restartRequired: [
+      "autotracking.calibrate_on_startup",
+      "emulated_relative_move.enabled",
+    ],
     fieldMessages: [
       {
         key: "autotracking-no-zones",

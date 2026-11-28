@@ -90,6 +90,39 @@ class PtzAutotrackConfig(FrigateBaseModel):
         return weights
 
 
+class EmulatedRelativeMoveConfig(FrigateBaseModel):
+    enabled: bool = Field(
+        default=False,
+        title="Emulate relative moves",
+        description="Emulate FOV relative moves with timed continuous moves, for cameras (such as Reolink) that only support continuous pan/tilt. Required for autotracking on those cameras.",
+    )
+    velocity: float = Field(
+        default=0.5,
+        gt=0.0,
+        le=1.0,
+        title="Move velocity",
+        description="Continuous move velocity (0 to 1) used for emulated moves. The rates below must be measured at this velocity.",
+    )
+    pan_rate: float = Field(
+        default=0.5,
+        gt=0.0,
+        title="Pan rate",
+        description="How far the image pans per second at the configured velocity, where 1.0 moves the frame center to the frame edge.",
+    )
+    tilt_rate: float = Field(
+        default=0.5,
+        gt=0.0,
+        title="Tilt rate",
+        description="How far the image tilts per second at the configured velocity, where 1.0 moves the frame center to the frame edge.",
+    )
+    max_duration: float = Field(
+        default=3.0,
+        gt=0.0,
+        title="Maximum move duration",
+        description="Longest time in seconds a single emulated move may run before the camera is stopped.",
+    )
+
+
 class OnvifConfig(FrigateBaseModel):
     host: EnvString = Field(
         default="",
@@ -125,6 +158,11 @@ class OnvifConfig(FrigateBaseModel):
         default_factory=PtzAutotrackConfig,
         title="Autotracking",
         description="Automatically track moving objects and keep them centered in the frame using PTZ camera movements.",
+    )
+    emulated_relative_move: EmulatedRelativeMoveConfig = Field(
+        default_factory=EmulatedRelativeMoveConfig,
+        title="Emulated relative moves",
+        description="Settings for emulating relative moves on cameras that only support continuous pan/tilt.",
     )
     ignore_time_mismatch: bool = Field(
         default=False,
