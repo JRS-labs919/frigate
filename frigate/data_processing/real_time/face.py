@@ -19,6 +19,7 @@ from frigate.comms.event_metadata_updater import (
 )
 from frigate.comms.inter_process import InterProcessRequestor
 from frigate.config import FrigateConfig
+from frigate.config.classification import FaceAlignmentEnum
 from frigate.const import FACE_DIR, MODEL_CACHE_DIR
 from frigate.data_processing.common.face.model import (
     ArcFaceRecognizer,
@@ -39,6 +40,10 @@ logger = logging.getLogger(__name__)
 MAX_DETECTION_HEIGHT = 1080
 MAX_FACES_ATTEMPTS_AFTER_REC = 6
 MAX_FACE_ATTEMPTS = 12
+
+# Extra context kept around a detected face (as a fraction of its longest side)
+# so that five point alignment has real pixels to warp instead of black borders.
+FACE_CROP_MARGIN = 0.3
 
 
 class FaceRealTimeProcessor(RealTimeProcessorApi):
@@ -174,6 +179,26 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
 
         return face
 
+    def _crop_face(
+        self, image: np.ndarray, face_box: tuple[int, int, int, int]
+    ) -> np.ndarray:
+        """Crop a face from a BGR image, adding margin when aligning by landmarks."""
+        left, top, right, bottom = face_box
+
+        if self.face_config.alignment == FaceAlignmentEnum.five_point:
+            margin = int(FACE_CROP_MARGIN * max(right - left, bottom - top))
+            left, top, right, bottom = (
+                left - margin,
+                top - margin,
+                right + margin,
+                bottom + margin,
+            )
+
+        return image[
+            max(0, top) : min(image.shape[0], bottom),
+            max(0, left) : min(image.shape[1], right),
+        ]
+
     def __update_metrics(self, duration: float) -> None:
         self.faces_per_second.update()
         self.inference_speed.update(duration)
@@ -240,10 +265,16 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
                 logger.debug("Detected no faces for person object.")
                 return
 
-            face_frame = person[
-                max(0, face_box[1]) : min(frame.shape[0], face_box[3]),
-                max(0, face_box[0]) : min(frame.shape[1], face_box[2]),
-            ]
+            # crop from the full frame so the margin is not limited to the person box
+            face_frame = self._crop_face(
+                bgr,
+                (
+                    face_box[0] + left,
+                    face_box[1] + top,
+                    face_box[2] + left,
+                    face_box[3] + top,
+                ),
+            )
 
             # check that face is correct size
             if area(face_box) < self.config.cameras[camera].face_recognition.min_area:
@@ -282,12 +313,9 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
                 logger.debug(f"Invalid face box {face}")
                 return
 
-            face_frame = cv2.cvtColor(frame, cv2.COLOR_YUV2BGR_I420)
-
-            face_frame = face_frame[
-                max(0, face_box[1]) : min(frame.shape[0], face_box[3]),
-                max(0, face_box[0]) : min(frame.shape[1], face_box[2]),
-            ]
+            face_frame = self._crop_face(
+                cv2.cvtColor(frame, cv2.COLOR_YUV2BGR_I420), face_box
+            )
 
         if face_frame.size == 0:
             logger.debug(f"Empty face crop for {id}")
@@ -321,9 +349,8 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
 
             self.camera_current_people[camera].append(id)
 
-        self.person_face_history[id].append(
-            (sub_label, score, face_frame.shape[0] * face_frame.shape[1])
-        )
+        # weight by the detected face size, not the crop which may include margin
+        self.person_face_history[id].append((sub_label, score, area(face_box)))
         (weighted_sub_label, weighted_score) = self.weighted_average(
             self.person_face_history[id]
         )
@@ -369,7 +396,7 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
             if not face_box:
                 return {"message": "No face was detected.", "success": False}
 
-            face = img[face_box[1] : face_box[3], face_box[0] : face_box[2]]
+            face = self._crop_face(img, face_box)
             res = self.recognizer.classify(face)
 
             if not res:
@@ -404,7 +431,7 @@ class FaceRealTimeProcessor(RealTimeProcessorApi):
                         "success": False,
                     }
 
-                face = img[face_box[1] : face_box[3], face_box[0] : face_box[2]]
+                face = self._crop_face(img, face_box)
                 _, thumbnail = cv2.imencode(
                     ".webp", face, [int(cv2.IMWRITE_WEBP_QUALITY), 100]
                 )

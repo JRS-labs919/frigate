@@ -40,6 +40,7 @@ const faceRecognition: SectionConfigOverrides = {
       "min_faces",
       "save_attempts",
       "blur_confidence_filter",
+      "alignment",
       "device",
     ],
     advancedFields: [
@@ -50,9 +51,10 @@ const faceRecognition: SectionConfigOverrides = {
       "min_faces",
       "save_attempts",
       "blur_confidence_filter",
+      "alignment",
       "device",
     ],
-    restartRequired: ["enabled", "model_size", "device"],
+    restartRequired: ["enabled", "model_size", "alignment", "device"],
     fieldMessages: [
       {
         key: "model-size-large",

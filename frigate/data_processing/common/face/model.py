@@ -9,11 +9,111 @@ import numpy as np
 from scipy import stats
 
 from frigate.config import FrigateConfig
+from frigate.config.classification import FaceAlignmentEnum
 from frigate.const import FACE_DIR, MODEL_CACHE_DIR
 from frigate.embeddings.onnx.face_embedding import ArcfaceEmbedding, FaceNetEmbedding
 from frigate.log import redirect_output_to_logger
 
 logger = logging.getLogger(__name__)
+
+ARCFACE_INPUT_SIZE = 112
+
+# Landmark positions (right eye, left eye, nose, right and left mouth corner, as
+# ordered by the YuNet detector) that ArcFace models were trained to expect in a
+# 112x112 crop.
+ARCFACE_TEMPLATE = np.array(
+    [
+        [38.2946, 51.6963],
+        [73.5318, 51.5014],
+        [56.0252, 71.7366],
+        [41.5493, 92.3655],
+        [70.7299, 92.2041],
+    ],
+    dtype=np.float32,
+)
+
+# Stored face crops are padded before landmark detection because the detector
+# needs some context around a face to find it.
+LANDMARK_PAD_FRACTION = 0.5
+
+
+def align_face_five_point(
+    image: np.ndarray, landmarks: np.ndarray
+) -> np.ndarray | None:
+    """Warp a face onto the ArcFace landmark template.
+
+    Args:
+        image: BGR image containing the face.
+        landmarks: Five (x, y) points in image coordinates, in YuNet order.
+
+    Returns:
+        The aligned 112x112 BGR face, or None if no transform could be fit.
+    """
+    matrix, _ = cv2.estimateAffinePartial2D(
+        landmarks.astype(np.float32), ARCFACE_TEMPLATE, method=cv2.LMEDS
+    )
+
+    if matrix is None:
+        return None  # type: ignore[unreachable]
+
+    return cv2.warpAffine(
+        image,
+        matrix,
+        (ARCFACE_INPUT_SIZE, ARCFACE_INPUT_SIZE),
+        flags=cv2.INTER_LINEAR,
+        borderValue=(0, 0, 0),
+    )
+
+
+class FivePointLandmarkDetector:
+    """Find the five YuNet landmarks inside an already cropped face image."""
+
+    def __init__(self) -> None:
+        self.detector: cv2.FaceDetectorYN | None = None
+        self.lock = threading.Lock()
+
+    def __build(self) -> bool:
+        if self.detector is not None:
+            return True
+
+        model = os.path.join(MODEL_CACHE_DIR, "facedet/facedet.onnx")
+
+        if not os.path.exists(model):
+            return False
+
+        self.detector = cv2.FaceDetectorYN.create(
+            model,
+            config="",
+            input_size=(320, 320),
+            score_threshold=0.5,
+            nms_threshold=0.3,
+        )
+        return True
+
+    def detect(self, face_image: np.ndarray) -> np.ndarray | None:
+        """Return five (x, y) landmarks in face_image coordinates, if found."""
+        height, width = face_image.shape[:2]
+        pad = int(max(height, width) * LANDMARK_PAD_FRACTION)
+        padded = cv2.copyMakeBorder(
+            face_image, pad, pad, pad, pad, cv2.BORDER_CONSTANT, value=(0, 0, 0)
+        )
+
+        # the build thread and the recognition loop share this detector and
+        # setInputSize makes it stateful
+        with self.lock:
+            if not self.__build():
+                return None
+
+            assert self.detector is not None
+            self.detector.setInputSize((padded.shape[1], padded.shape[0]))
+            faces = self.detector.detect(padded)[1]
+
+        if faces is None or len(faces) == 0:
+            return None
+
+        best = max(faces, key=lambda face: face[2] * face[3])
+        landmarks: np.ndarray = best[4:14].reshape(5, 2) - pad
+        return landmarks
 
 
 class FaceRecognizer(ABC):
@@ -333,9 +433,25 @@ class ArcFaceRecognizer(FaceRecognizer):
         self.mean_embs: dict[str, np.ndarray] = {}
         self.face_embedder: ArcfaceEmbedding = ArcfaceEmbedding(config.face_recognition)
         self.model_builder_queue: queue.Queue | None = None
+        self.five_point_detector = FivePointLandmarkDetector()
 
     def clear(self) -> None:
         self.mean_embs = {}
+
+    def align_for_embedding(self, face_image: np.ndarray) -> np.ndarray:
+        """Align a face crop the same way for library images and live faces."""
+        if self.config.face_recognition.alignment == FaceAlignmentEnum.five_point:
+            landmarks = self.five_point_detector.detect(face_image)
+
+            if landmarks is not None:
+                aligned = align_face_five_point(face_image, landmarks)
+
+                if aligned is not None:
+                    return aligned
+
+            logger.debug("No landmarks found for face, using legacy alignment")
+
+        return self.align_face(face_image, face_image.shape[1], face_image.shape[0])
 
     def run_build_task(self) -> None:
         self.model_builder_queue = queue.Queue()
@@ -361,7 +477,7 @@ class ArcFaceRecognizer(FaceRecognizer):
                     if img is None:
                         continue  # type: ignore[unreachable]
 
-                    img = self.align_face(img, img.shape[1], img.shape[0])
+                    img = self.align_for_embedding(img)
                     emb = self.face_embedder([img])[0].squeeze()  # type: ignore[arg-type]
                     face_embeddings_map[name].append(emb)
 
@@ -415,7 +531,7 @@ class ArcFaceRecognizer(FaceRecognizer):
         blur_reduction = self.get_blur_confidence_reduction(face_image)
 
         # align face and run recognition
-        img = self.align_face(face_image, face_image.shape[1], face_image.shape[0])
+        img = self.align_for_embedding(face_image)
         embedding = self.face_embedder([img])[0].squeeze()  # type: ignore[arg-type]
 
         score: float = 0

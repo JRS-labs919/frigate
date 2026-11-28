@@ -251,6 +251,11 @@ class CameraSemanticSearchConfig(FrigateBaseModel):
     model_config = ConfigDict(extra="forbid", protected_namespaces=())
 
 
+class FaceAlignmentEnum(str, Enum):
+    legacy = "legacy"
+    five_point = "five_point"
+
+
 class FaceRecognitionConfig(FrigateBaseModel):
     enabled: bool = Field(
         default=False,
@@ -310,6 +315,11 @@ class FaceRecognitionConfig(FrigateBaseModel):
         default=None,
         title="Device",
         description="This is an override, to target a specific device. See https://onnxruntime.ai/docs/execution-providers/ for more information",
+    )
+    alignment: FaceAlignmentEnum = Field(
+        default=FaceAlignmentEnum.five_point,
+        title="Face alignment",
+        description="How faces are aligned before embedding with the large model. five_point warps the face onto the standard ArcFace landmark template and is considerably more accurate; legacy keeps the original eye-based rotation.",
     )
 
 
