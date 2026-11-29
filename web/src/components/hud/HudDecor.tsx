@@ -1,8 +1,8 @@
 import { cn } from "@/lib/utils";
 
-// Decorative HUD linework from the design system: concentric orbit arcs (login
-// and empty states) and 45 degree circuit traces. Always aria-hidden, colored
-// by token variables through currentColor.
+// Decorative HUD linework from the design system: concentric orbit arcs for
+// empty states. Always aria-hidden, colored by token variables through
+// currentColor. The page backdrop lives in HudBackdrop.
 
 type DecorProps = {
   className?: string;
@@ -47,25 +47,6 @@ export function HudOrbit({ className }: DecorProps) {
       <path className="hot" d="M450 450 L700 200" strokeWidth="1" />
       <circle className="hot" cx="520" cy="380" r="16" strokeWidth="1" />
       <circle className="hot" cx="490" cy="410" r="8" strokeWidth="1" />
-    </svg>
-  );
-}
-
-export function HudCircuit({ className }: DecorProps) {
-  return (
-    <svg
-      viewBox="0 0 560 260"
-      className={cn("hud-trace", className)}
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M0 40 H40 L80 80 H260 L300 40 H560" />
-      <path d="M140 0 V20 L170 50 H420" />
-      <path d="M560 140 H460 L420 180 V240" />
-      <path d="M500 0 V60 L520 80 V120" />
-      <rect className="cap" x="256" y="76" width="8" height="8" />
-      <rect className="cap" x="416" y="236" width="8" height="8" />
-      <rect className="cap" x="516" y="116" width="8" height="8" />
     </svg>
   );
 }

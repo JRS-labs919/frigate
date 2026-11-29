@@ -181,7 +181,7 @@ for (const screen of SCREENS) {
       const isDesktop = testInfo.project.name === "desktop";
       await page.addInitScript((t) => {
         window.localStorage.setItem(
-          "frigate-ui-theme-v2",
+          "frigate-ui-theme-v3",
           JSON.stringify({ theme: t, colorScheme: "theme-default" }),
         );
       }, theme);

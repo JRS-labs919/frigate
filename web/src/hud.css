@@ -292,21 +292,7 @@
       var(--size-bracket) no-repeat;
 }
 
-.hud-trace {
-  display: block;
-  color: var(--color-line);
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1;
-  pointer-events: none;
-}
-
-.hud-trace .cap {
-  fill: currentColor;
-  stroke: none;
-}
-
-/* faint concentric orbit arcs (login and empty states) */
+/* faint concentric orbit arcs (empty states) */
 .hud-orbit {
   color: var(--color-orbit);
   pointer-events: none;
@@ -318,6 +304,143 @@
 
 .hud-orbit .act {
   color: var(--color-action);
+}
+
+/* ---------- App backdrop (HudBackdrop) ---------- */
+
+/* sits behind a page inside an isolated container (isolation: isolate) */
+.hud-bd {
+  --bd-ink: var(--color-text);
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--color-bg);
+  pointer-events: none;
+}
+
+[data-theme="dark"] .hud-bd {
+  --bd-ink: var(--color-border-strong);
+}
+
+.hud-bd svg {
+  position: absolute;
+  display: block;
+  height: auto;
+}
+
+.hud-bd__tl {
+  top: 0;
+  left: 0;
+  width: clamp(230px, 42vw, 600px);
+}
+
+.hud-bd__tr {
+  top: 0;
+  right: 0;
+  width: clamp(240px, 44vw, 640px);
+}
+
+.hud-bd__br {
+  right: 0;
+  bottom: 0;
+  width: clamp(240px, 44vw, 640px);
+}
+
+.hud-bd__orbit {
+  left: 0;
+  bottom: 0;
+  width: clamp(340px, 52vw, 820px);
+  transform: translate(-34%, 40%);
+}
+
+/* phones keep the frames and tinted shapes; the traces near the top bar
+   would only add noise behind the controls */
+@media (max-width: 640px) {
+  .hud-bd .bd-wide {
+    display: none;
+  }
+}
+
+.hud-bd .bd-solid {
+  fill: var(--color-action);
+}
+
+.hud-bd .bd-tint {
+  fill: var(--color-action);
+  opacity: 0.13;
+}
+
+.hud-bd .bd-tint-2 {
+  fill: var(--color-action);
+  opacity: 0.05;
+}
+
+.hud-bd .bd-bubble {
+  fill: var(--color-action);
+  opacity: 0.2;
+}
+
+.hud-bd .bd-dot {
+  fill: var(--color-action);
+  opacity: 0.55;
+}
+
+.hud-bd .bd-ink,
+.hud-bd .bd-trace,
+.hud-bd .bd-line,
+.hud-bd .bd-act,
+.hud-bd .bd-arc {
+  fill: none;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.hud-bd .bd-ink {
+  stroke: var(--bd-ink);
+}
+
+/* circuit traces: quieter than the ink marks, text may cross them */
+.hud-bd .bd-trace {
+  stroke: var(--color-border-strong);
+  opacity: 0.7;
+}
+
+.hud-bd .bd-ink-fill {
+  fill: var(--bd-ink);
+}
+
+.hud-bd .bd-line {
+  stroke: var(--color-line);
+}
+
+.hud-bd .bd-dash {
+  stroke-dasharray: 4 6;
+}
+
+.hud-bd .bd-ticks {
+  fill: none;
+  stroke: var(--color-line);
+  stroke-width: 10;
+  stroke-dasharray: 1 9;
+}
+
+.hud-bd .bd-act {
+  stroke: var(--color-action);
+}
+
+.hud-bd .bd-faint {
+  opacity: 0.45;
+}
+
+.hud-bd .bd-arc {
+  stroke: var(--color-action);
+  stroke-width: 3;
+}
+
+.hud-bd .bd-arc--thin {
+  stroke-width: 1.5;
+  opacity: 0.6;
 }
 
 /* ---------- Label bar, markers and badge ---------- */
@@ -1598,62 +1721,6 @@ a.hud-smsg:hover {
   isolation: isolate;
   background: var(--color-bg);
   overflow: hidden;
-}
-
-.hud-login__orbit {
-  position: absolute;
-  left: -260px;
-  bottom: -380px;
-  z-index: -1;
-  width: 900px;
-  height: 900px;
-}
-
-.hud-login__circuit {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: -1;
-  width: 560px;
-  height: 260px;
-}
-
-.hud-login__frame {
-  position: absolute;
-  z-index: -1;
-  background: var(--color-action);
-  pointer-events: none;
-}
-
-.hud-login__frame--tl {
-  top: 0;
-  left: 0;
-  width: 300px;
-  height: 56px;
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    calc(100% - 28px) 18px,
-    68px 18px,
-    30px 56px,
-    0 56px
-  );
-}
-
-.hud-login__frame--br {
-  right: 0;
-  bottom: 0;
-  width: 420px;
-  height: 120px;
-  clip-path: polygon(
-    100% 0,
-    100% 100%,
-    0 100%,
-    40px 82px,
-    calc(100% - 40px) 82px,
-    calc(100% - 18px) 60px,
-    calc(100% - 18px) 0
-  );
 }
 
 .hud-login__panel {

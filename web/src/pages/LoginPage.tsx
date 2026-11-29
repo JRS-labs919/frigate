@@ -1,28 +1,19 @@
 import { UserAuthForm } from "@/components/auth/AuthForm";
 import Logo from "@/components/Logo";
-import { HudCircuit, HudOrbit } from "@/components/hud/HudDecor";
+import { HudBackdrop } from "@/components/hud/HudBackdrop";
 import { ThemeProvider } from "@/context/theme-provider";
 import "@/utils/i18n";
 import { LanguageProvider } from "@/context/language-provider";
 import { useTranslation } from "react-i18next";
 
-// HUD login screen (S13, B28): orbit linework, circuit traces and blue frame
-// blocks around a chamfered panel; all decoration is aria-hidden
+// HUD login screen (S13, B28): a chamfered panel over the shared app
+// backdrop; all decoration is aria-hidden
 function LoginScreen() {
   const { t } = useTranslation(["common", "components/auth"]);
 
   return (
     <main className="hud-login flex h-dvh w-full items-center justify-center overflow-y-auto p-4">
-      <HudOrbit className="hud-login__orbit" />
-      <HudCircuit className="hud-login__circuit hidden md:block" />
-      <div
-        className="hud-login__frame hud-login__frame--tl hidden md:block"
-        aria-hidden="true"
-      />
-      <div
-        className="hud-login__frame hud-login__frame--br hidden md:block"
-        aria-hidden="true"
-      />
+      <HudBackdrop />
       <div className="hf hud-login__panel flex w-full max-w-[400px] flex-col gap-5 p-6 md:p-8">
         <span className="hud-plus hud-plus--tr" aria-hidden="true" />
         <span className="hud-plus hud-plus--br" aria-hidden="true" />
@@ -55,8 +46,8 @@ function LoginScreen() {
 function LoginPage() {
   return (
     <ThemeProvider
-      defaultTheme="dark"
-      storageKey="frigate-ui-theme-v2"
+      defaultTheme="light"
+      storageKey="frigate-ui-theme-v3"
       legacyStorageKey="frigate-ui-theme"
     >
       <LanguageProvider>

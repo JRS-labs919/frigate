@@ -15,6 +15,7 @@ import useSWR from "swr";
 import { FrigateConfig } from "./types/frigateConfig";
 import ActivityIndicator from "@/components/indicators/activity-indicator";
 import { isRedirectingToLogin } from "@/api/auth-redirect";
+import { HudBackdrop } from "@/components/hud/HudBackdrop";
 
 const Live = lazy(() => import("@/pages/Live"));
 const Events = lazy(() => import("@/pages/Events"));
@@ -77,7 +78,7 @@ function DefaultAppView() {
       <div
         id="pageRoot"
         className={cn(
-          "absolute right-0 top-0 overflow-hidden",
+          "absolute right-0 top-0 isolate overflow-hidden",
           isMobile
             ? isPWA
               ? "bottom-[calc(60px+env(safe-area-inset-bottom))] left-0 pt-[env(safe-area-inset-top)] landscape:pl-[env(safe-area-inset-left)] landscape:pr-[env(safe-area-inset-right)]"
@@ -85,6 +86,7 @@ function DefaultAppView() {
             : "bottom-8 left-[72px]",
         )}
       >
+        <HudBackdrop />
         <Suspense
           fallback={
             <ActivityIndicator className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />

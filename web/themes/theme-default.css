@@ -3,7 +3,7 @@
   from ui-design/hud-overhaul/07-system/tokens.json. Do not edit by hand:
   change the tokens or the role mapping in the generator and regenerate.
   Values are HSL triples consumed by Tailwind as hsl(var(--name) / alpha).
-  :root is the light theme, .dark is the dark theme (the default).
+  :root is the light theme (the default), .dark is the dark theme.
 */
 @layer base {
   :root {

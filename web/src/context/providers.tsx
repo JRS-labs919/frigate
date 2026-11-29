@@ -17,8 +17,8 @@ function providers({ children }: TProvidersProps) {
     <AuthProvider>
       <ApiProvider>
         <ThemeProvider
-          defaultTheme="dark"
-          storageKey="frigate-ui-theme-v2"
+          defaultTheme="light"
+          storageKey="frigate-ui-theme-v3"
           legacyStorageKey="frigate-ui-theme"
         >
           <LanguageProvider>

@@ -84,9 +84,9 @@ function updateThemeMetaTags(theme: ActiveTheme): void {
 
 export function ThemeProvider({
   children,
-  defaultTheme = "dark",
+  defaultTheme = "light",
   defaultColorScheme = "theme-default",
-  storageKey = "frigate-ui-theme-v2",
+  storageKey = "frigate-ui-theme-v3",
   legacyStorageKey,
   ...props
 }: ThemeProviderProps) {
