@@ -20,7 +20,7 @@ from norfair.camera_motion import (
 from frigate.camera import PTZMetrics
 from frigate.comms.dispatcher import Dispatcher
 from frigate.config import CameraConfig, FrigateConfig, ZoomingModeEnum
-from frigate.config.camera.onvif import AutotrackAimEnum
+from frigate.config.camera.onvif import AutotrackAimEnum, TrackingZoomConfig
 from frigate.config.camera.updater import (
     CameraConfigUpdateEnum,
     CameraConfigUpdateSubscriber,
@@ -36,6 +36,7 @@ from frigate.const import (
     AUTOTRACKING_ZOOM_OUT_HYSTERESIS,
 )
 from frigate.ptz.onvif import OnvifController
+from frigate.ptz.tracking_clips import TrackingClipRecorder
 from frigate.track.tracked_object import TrackedObject
 from frigate.util.builtin import update_yaml_file_bulk
 from frigate.util.config import find_config_file
@@ -223,6 +224,42 @@ class PtzAutoTrackerThread(threading.Thread):
         logger.info("Exiting autotracker...")
 
 
+# zoom changes smaller than this fraction of the current zoom are not worth a move
+TRACKING_ZOOM_MIN_CHANGE = 0.15
+# seconds between zoom commands; the camera needs about 1.3 s to settle
+TRACKING_ZOOM_IN_INTERVAL = 2.0
+TRACKING_ZOOM_OUT_INTERVAL = 0.75
+
+
+def tracking_zoom_target(
+    box_height: float, aim_error: float, zoom_config: TrackingZoomConfig
+) -> int:
+    """Zoom position that frames the tracked object in the camera's zoom stream.
+
+    The zoom stream shows the middle 1000 / zoom of the wide frame, so two
+    limits apply: the framed part of the object should fill the wanted share of
+    the zoomed frame, and the aim point must stay inside the zoomed view with
+    some margin, which forces a zoom out when the object drifts off center.
+
+    Args:
+        box_height: Object height as a fraction of the wide frame height.
+        aim_error: Largest pan or tilt offset of the aim point from the center
+            of the wide frame, where 1.0 is the frame edge.
+        zoom_config: Zoom limits and framing.
+
+    Returns:
+        The zoom position in camera units (1000 is 1x).
+    """
+    size_zoom = (
+        1000
+        * zoom_config.frame_fill
+        / (zoom_config.body_fraction * max(box_height, 0.01))
+    )
+    error_zoom = 1000 / max(aim_error + zoom_config.margin, 0.01)
+    upper = max(zoom_config.max, zoom_config.min)
+    return int(min(max(min(size_zoom, error_zoom), zoom_config.min), upper))
+
+
 class PtzAutoTracker:
     def __init__(
         self,
@@ -252,6 +289,10 @@ class PtzAutoTracker:
         self.move_coefficients: dict[str, object] = {}
         self.zoom_time: dict[str, float] = {}
         self.zoom_factor: dict[str, object] = {}
+        # per camera state of the zoom stream and clip of a tracking session
+        self.tracking_zoom: dict[str, dict] = {}
+        self.clip_recorders: dict[str, TrackingClipRecorder] = {}
+        self.session_subject: dict[str, str] = {}
 
         self.config_subscriber = CameraConfigUpdateSubscriber(
             self.config,
@@ -1464,6 +1505,7 @@ class PtzAutoTracker:
                 self.tracked_object[camera] = obj
 
                 self.tracked_object_history[camera].append(copy.deepcopy(obj.obj_data))
+                self._start_tracking_session(camera, obj)
                 self._autotrack_move_ptz(camera, obj)
 
                 return
@@ -1478,12 +1520,15 @@ class PtzAutoTracker:
             ):
                 self.tracked_object_history[camera].append(copy.deepcopy(obj.obj_data))
                 self._calculate_tracked_object_metrics(camera, obj)
+                self._note_session_subject(camera, obj)
 
                 if not ptz_moving_at_frame_time(
                     obj.obj_data["frame_time"],
                     self.ptz_metrics[camera].start_time.value,
                     self.ptz_metrics[camera].stop_time.value,
                 ):
+                    self._update_tracking_zoom(camera, obj)
+
                     if self.tracked_object_metrics[camera]["below_distance_threshold"]:
                         logger.debug(
                             f"{camera}: Existing object (do NOT move ptz): {obj.obj_data['id']} {obj.obj_data['box']} {obj.obj_data['frame_time']}"
@@ -1531,6 +1576,142 @@ class PtzAutoTracker:
                     self._autotrack_move_ptz(camera, obj)
 
                 return
+
+    def _note_session_subject(self, camera: str, obj: TrackedObject) -> None:
+        """Remember who or what is tracked, to name the session's clip."""
+        sub_label = obj.obj_data.get("sub_label")
+
+        if isinstance(sub_label, (list, tuple)):
+            sub_label = sub_label[0] if sub_label else None
+
+        self.session_subject[camera] = str(sub_label or obj.obj_data["label"])
+
+    def _clip_recorder(self, camera: str) -> TrackingClipRecorder | None:
+        """The clip recorder for a tracked camera, if clips are enabled."""
+        clips = self.config.cameras[camera].onvif.autotracking.clips
+
+        if not clips.enabled:
+            return None
+
+        if camera not in self.clip_recorders:
+            source_camera = clips.source_camera or camera
+            source_config = self.config.cameras.get(source_camera)
+
+            if source_config is None:
+                logger.error(
+                    f"{camera}: tracking clip camera {source_camera} does not exist"
+                )
+                return None
+
+            # prefer the input that is recorded, it is the full quality stream
+            inputs = source_config.ffmpeg.inputs
+            source = next(
+                (i.path for i in inputs if "record" in i.roles), inputs[0].path
+            )
+            self.clip_recorders[camera] = TrackingClipRecorder(
+                source_config.ffmpeg.ffmpeg_path,
+                source,
+                source_camera,
+                clips.retain_days,
+                clips.max_seconds,
+                clips.audio,
+            )
+
+        return self.clip_recorders[camera]
+
+    def _start_tracking_session(self, camera: str, obj: TrackedObject) -> None:
+        """Begin the clip and the zoom control of a new tracking session."""
+        self._note_session_subject(camera, obj)
+        recorder = self._clip_recorder(camera)
+
+        if recorder is not None:
+            recorder.start()
+
+        zoom_config = self.config.cameras[camera].onvif.reolink.tracking_zoom
+
+        if zoom_config.enabled and camera not in self.tracking_zoom:
+            self.tracking_zoom[camera] = {
+                "current": None,
+                "home": zoom_config.home,
+                "last_command": 0.0,
+            }
+            # read where the zoom is now, to restore it and to judge changes
+            future = asyncio.run_coroutine_threadsafe(
+                self.onvif.reolink_get_zoom(camera), self.onvif.loop
+            )
+            future.add_done_callback(
+                lambda done, camera=camera: self._zoom_read(camera, done)
+            )
+
+    def _zoom_read(self, camera: str, done) -> None:
+        state = self.tracking_zoom.get(camera)
+
+        if state is None or done.cancelled() or done.exception() is not None:
+            return
+
+        position = done.result()
+
+        if position is None:
+            return
+
+        if state["current"] is None:
+            state["current"] = position
+
+        if state["home"] is None:
+            state["home"] = position
+
+    def _update_tracking_zoom(self, camera: str, obj: TrackedObject) -> None:
+        """Zoom the camera's zoom stream to frame the tracked object."""
+        state = self.tracking_zoom.get(camera)
+        zoom_config = self.config.cameras[camera].onvif.reolink.tracking_zoom
+
+        if state is None or not zoom_config.enabled or state["current"] is None:
+            return
+
+        camera_config = self.config.cameras[camera]
+        box = obj.obj_data["box"]
+        aim_x, aim_y = self._aim_point(camera, box)
+        aim_error = max(
+            abs((aim_x / camera_config.detect.width - 0.5) * 2),
+            abs((0.5 - aim_y / camera_config.detect.height) * 2),
+        )
+        target = tracking_zoom_target(
+            (box[3] - box[1]) / camera_config.detect.height, aim_error, zoom_config
+        )
+        current = state["current"]
+
+        if abs(target - current) < TRACKING_ZOOM_MIN_CHANGE * current:
+            return
+
+        # zooming out keeps the object in view, so it may happen sooner
+        interval = (
+            TRACKING_ZOOM_OUT_INTERVAL
+            if target < current
+            else TRACKING_ZOOM_IN_INTERVAL
+        )
+        now = time.monotonic()
+
+        if now - state["last_command"] < interval:
+            return
+
+        logger.debug(f"{camera}: Tracking zoom {current} -> {target}")
+        state["current"] = target
+        state["last_command"] = now
+        asyncio.run_coroutine_threadsafe(
+            self.onvif.reolink_set_zoom(camera, target), self.onvif.loop
+        )
+
+    async def _end_tracking_session(self, camera: str) -> None:
+        """Close the session's clip and put the zoom back."""
+        recorder = self.clip_recorders.get(camera)
+
+        if recorder is not None and recorder.recording:
+            recorder.stop(self.session_subject.get(camera, "object"))
+
+        state = self.tracking_zoom.pop(camera, None)
+
+        if state is not None and state["home"] is not None:
+            await self.onvif.reolink_set_zoom(camera, state["home"])
 
     def end_object(self, camera, obj):
         if self.config.cameras[camera].onvif.autotracking.enabled:
@@ -1589,6 +1770,7 @@ class PtzAutoTracker:
             logger.debug(
                 f"{camera}: Time is {self.ptz_metrics[camera].frame_time.value}, returning to preset: {autotracker_config.return_preset}"
             )
+            await self._end_tracking_session(camera)
             await self.onvif._move_to_preset(
                 camera,
                 autotracker_config.return_preset.lower(),

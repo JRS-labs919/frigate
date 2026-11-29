@@ -117,6 +117,33 @@ class OnvifController:
             except Exception:
                 logger.exception("Error syncing Reolink smart tracking")
 
+    def _reolink_api(self, cam_name: str) -> ReolinkApi | None:
+        """The Reolink API client for a camera, created on first use."""
+        cam = self.camera_configs.get(cam_name)
+
+        if cam is None or not cam.onvif.reolink.enabled or not cam.onvif.host:
+            return None
+
+        if cam_name not in self.reolink_apis:
+            self.reolink_apis[cam_name] = ReolinkApi(
+                cam.onvif.host,
+                cam.onvif.reolink.port,
+                cam.onvif.user or "",
+                cam.onvif.password or "",
+            )
+
+        return self.reolink_apis[cam_name]
+
+    async def reolink_get_zoom(self, cam_name: str) -> int | None:
+        """Zoom position of a Reolink camera in camera units, None if unknown."""
+        api = self._reolink_api(cam_name)
+        return await api.get_zoom() if api is not None else None
+
+    async def reolink_set_zoom(self, cam_name: str, position: int) -> bool:
+        """Move a Reolink camera's zoom to a position in camera units."""
+        api = self._reolink_api(cam_name)
+        return await api.set_zoom(position) if api is not None else False
+
     async def _sync_reolink_tracking(self) -> None:
         """Keep each Reolink camera's own tracking opposite to Frigate's.
 
@@ -140,15 +167,9 @@ class OnvifController:
             if state["applied"] == wanted or now < state["retry_at"]:
                 continue
 
-            if cam_name not in self.reolink_apis:
-                self.reolink_apis[cam_name] = ReolinkApi(
-                    cam.onvif.host,
-                    reolink.port,
-                    cam.onvif.user or "",
-                    cam.onvif.password or "",
-                )
+            api = self._reolink_api(cam_name)
 
-            if await self.reolink_apis[cam_name].set_smart_track(wanted):
+            if api is not None and await api.set_smart_track(wanted):
                 state["applied"] = wanted
                 logger.info(
                     f"{cam_name}: camera smart tracking turned {'on' if wanted else 'off'}"

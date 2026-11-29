@@ -148,6 +148,30 @@ class ReolinkApi:
         position = value.get("PtzCurPos", {}).get("Ppos")
         return position if isinstance(position, int) else None
 
+    async def get_zoom(self) -> int | None:
+        """The zoom position in camera units (1000 is 1x), None if unavailable."""
+        value = await self._call("GetZoomFocus", {"channel": self.channel})
+
+        if value is None:
+            return None
+
+        position = value.get("ZoomFocus", {}).get("zoom", {}).get("pos")
+        return position if isinstance(position, int) else None
+
+    async def set_zoom(self, position: int) -> bool:
+        """Move the zoom to a position in camera units (1000 is 1x)."""
+        value = await self._call(
+            "StartZoomFocus",
+            {
+                "ZoomFocus": {
+                    "channel": self.channel,
+                    "op": "ZoomPos",
+                    "pos": int(position),
+                }
+            },
+        )
+        return value is not None
+
     async def close(self) -> None:
         """Log out and release the connection."""
         if self.token is not None:

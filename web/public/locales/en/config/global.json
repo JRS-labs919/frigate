@@ -1593,6 +1593,30 @@
         "label": "Aim tolerance",
         "description": "Largest distance the aim point may drift from the middle of the frame before the camera moves, where 1.0 is the distance from the frame center to its edge. Leave unset to use the automatic threshold."
       },
+      "clips": {
+        "label": "Tracking clips",
+        "description": "Save a video clip of each autotracking session.",
+        "enabled": {
+          "label": "Save tracking clips",
+          "description": "Save a video clip of every autotracking session to the tracking_clips folder in the media directory."
+        },
+        "source_camera": {
+          "label": "Clip camera",
+          "description": "Camera whose stream is saved, for example the zoom lens of a dual lens camera. Defaults to the camera being tracked."
+        },
+        "retain_days": {
+          "label": "Days to keep clips",
+          "description": "Tracking clips older than this many days are deleted."
+        },
+        "max_seconds": {
+          "label": "Maximum clip length",
+          "description": "Longest clip in seconds; a clip is closed when tracking ends or at this length."
+        },
+        "audio": {
+          "label": "Include audio",
+          "description": "Keep the audio track of the stream in the clip when it has one."
+        }
+      },
       "track": {
         "label": "Tracked objects",
         "description": "List of object types that should trigger autotracking."
@@ -1632,6 +1656,38 @@
       "manage_tracking": {
         "label": "Manage camera tracking",
         "description": "Turn the camera's built-in smart tracking off while Frigate autotracking is on so the two do not fight, and back on while Frigate autotracking is off."
+      },
+      "tracking_zoom": {
+        "label": "Zoom while tracking",
+        "description": "Control the zoom stream of a dual lens Reolink camera during autotracking.",
+        "enabled": {
+          "label": "Zoom while tracking",
+          "description": "Zoom the camera's second (zoom) stream in on the tracked object during autotracking and restore it afterwards. The wide stream used for tracking is not affected."
+        },
+        "min": {
+          "label": "Minimum zoom",
+          "description": "Widest zoom used while tracking, in camera units where 1000 is 1x."
+        },
+        "max": {
+          "label": "Maximum zoom",
+          "description": "Tightest zoom used while tracking, in camera units where 1000 is 1x."
+        },
+        "home": {
+          "label": "Zoom after tracking",
+          "description": "Zoom to return to when tracking ends, in camera units. Leave unset to restore the zoom the camera had when tracking began."
+        },
+        "body_fraction": {
+          "label": "Part of the object to frame",
+          "description": "Fraction of the object's height, measured from its top, that the zoomed view should frame. 0.4 frames the head and chest of a person."
+        },
+        "frame_fill": {
+          "label": "Frame fill",
+          "description": "Fraction of the zoomed frame's height that the framed part of the object should fill."
+        },
+        "margin": {
+          "label": "Edge margin",
+          "description": "Room kept between the aim point and the edge of the zoomed view, where 1.0 is the distance from the center of the wide frame to its edge. Larger values zoom out sooner when the object drifts off center."
+        }
       }
     },
     "emulated_relative_move": {

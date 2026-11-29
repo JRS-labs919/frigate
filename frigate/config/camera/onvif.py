@@ -20,6 +20,36 @@ class AutotrackAimEnum(str, Enum):
     head = "head"
 
 
+class TrackingClipConfig(FrigateBaseModel):
+    enabled: bool = Field(
+        default=False,
+        title="Save tracking clips",
+        description="Save a video clip of every autotracking session to the tracking_clips folder in the media directory.",
+    )
+    source_camera: str | None = Field(
+        default=None,
+        title="Clip camera",
+        description="Camera whose stream is saved, for example the zoom lens of a dual lens camera. Defaults to the camera being tracked.",
+    )
+    retain_days: float = Field(
+        default=2,
+        gt=0,
+        title="Days to keep clips",
+        description="Tracking clips older than this many days are deleted.",
+    )
+    max_seconds: int = Field(
+        default=180,
+        gt=0,
+        title="Maximum clip length",
+        description="Longest clip in seconds; a clip is closed when tracking ends or at this length.",
+    )
+    audio: bool = Field(
+        default=True,
+        title="Include audio",
+        description="Keep the audio track of the stream in the clip when it has one.",
+    )
+
+
 class PtzAutotrackConfig(FrigateBaseModel):
     enabled: bool = Field(
         default=False,
@@ -54,6 +84,11 @@ class PtzAutotrackConfig(FrigateBaseModel):
         le=1.0,
         title="Aim tolerance",
         description="Largest distance the aim point may drift from the middle of the frame before the camera moves, where 1.0 is the distance from the frame center to its edge. Leave unset to use the automatic threshold.",
+    )
+    clips: TrackingClipConfig = Field(
+        default_factory=TrackingClipConfig,
+        title="Tracking clips",
+        description="Save a video clip of each autotracking session.",
     )
     track: list[str] = Field(
         default=DEFAULT_TRACKED_OBJECTS,
@@ -146,6 +181,53 @@ class EmulatedRelativeMoveConfig(FrigateBaseModel):
     )
 
 
+class TrackingZoomConfig(FrigateBaseModel):
+    enabled: bool = Field(
+        default=False,
+        title="Zoom while tracking",
+        description="Zoom the camera's second (zoom) stream in on the tracked object during autotracking and restore it afterwards. The wide stream used for tracking is not affected.",
+    )
+    min: int = Field(
+        default=2000,
+        ge=1000,
+        title="Minimum zoom",
+        description="Widest zoom used while tracking, in camera units where 1000 is 1x.",
+    )
+    max: int = Field(
+        default=6000,
+        ge=1000,
+        title="Maximum zoom",
+        description="Tightest zoom used while tracking, in camera units where 1000 is 1x.",
+    )
+    home: int | None = Field(
+        default=None,
+        ge=1000,
+        title="Zoom after tracking",
+        description="Zoom to return to when tracking ends, in camera units. Leave unset to restore the zoom the camera had when tracking began.",
+    )
+    body_fraction: float = Field(
+        default=0.4,
+        gt=0.0,
+        le=1.0,
+        title="Part of the object to frame",
+        description="Fraction of the object's height, measured from its top, that the zoomed view should frame. 0.4 frames the head and chest of a person.",
+    )
+    frame_fill: float = Field(
+        default=0.7,
+        gt=0.0,
+        le=1.0,
+        title="Frame fill",
+        description="Fraction of the zoomed frame's height that the framed part of the object should fill.",
+    )
+    margin: float = Field(
+        default=0.12,
+        ge=0.0,
+        lt=1.0,
+        title="Edge margin",
+        description="Room kept between the aim point and the edge of the zoomed view, where 1.0 is the distance from the center of the wide frame to its edge. Larger values zoom out sooner when the object drifts off center.",
+    )
+
+
 class ReolinkConfig(FrigateBaseModel):
     enabled: bool = Field(
         default=False,
@@ -161,6 +243,11 @@ class ReolinkConfig(FrigateBaseModel):
         default=True,
         title="Manage camera tracking",
         description="Turn the camera's built-in smart tracking off while Frigate autotracking is on so the two do not fight, and back on while Frigate autotracking is off.",
+    )
+    tracking_zoom: TrackingZoomConfig = Field(
+        default_factory=TrackingZoomConfig,
+        title="Zoom while tracking",
+        description="Control the zoom stream of a dual lens Reolink camera during autotracking.",
     )
 
 

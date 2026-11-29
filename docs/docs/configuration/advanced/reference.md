@@ -1022,6 +1022,22 @@ cameras:
         # Optional: Turn the camera's built-in smart tracking off while Frigate autotracking is on,
         # and back on while Frigate autotracking is off (default: shown below)
         manage_tracking: True
+        # Optional: Zoom the camera's second (zoom) stream in on the tracked object during
+        # autotracking and restore it afterwards. For dual lens cameras such as the TrackMix.
+        tracking_zoom:
+          # Optional: Enable zoom control while tracking (default: shown below)
+          enabled: False
+          # Optional: Widest and tightest zoom used while tracking, in camera units where 1000 is 1x (default: shown below)
+          min: 2000
+          max: 6000
+          # Optional: Zoom to return to when tracking ends (default: the zoom the camera had when tracking began)
+          # home: 2743
+          # Optional: Part of the object, from its top, that the zoomed view frames (default: shown below)
+          body_fraction: 0.4
+          # Optional: Share of the zoomed frame's height that part should fill (default: shown below)
+          frame_fill: 0.7
+          # Optional: Room kept between the aim point and the edge of the zoomed view (default: shown below)
+          margin: 0.12
       # Optional: Emulate FOV relative moves with timed continuous moves, for cameras (such as Reolink)
       # that only support continuous pan/tilt. This is required for autotracking on those cameras.
       emulated_relative_move:
@@ -1069,6 +1085,19 @@ cameras:
         # Optional: Largest distance the aim point may drift from the middle of the frame before the camera moves,
         # where 1.0 is the distance from the frame center to its edge. (default: automatic)
         # aim_tolerance: 0.2
+        # Optional: Save a full quality video clip of every autotracking session to the
+        # tracking_clips folder in the media directory.
+        clips:
+          # Optional: Enable tracking clips (default: shown below)
+          enabled: False
+          # Optional: Camera whose stream is saved, for example the zoom lens of a dual lens camera (default: the tracked camera)
+          # source_camera: zoom_camera
+          # Optional: Days to keep clips before they are deleted (default: shown below)
+          retain_days: 2
+          # Optional: Longest clip in seconds (default: shown below)
+          max_seconds: 180
+          # Optional: Keep the stream's audio track in the clip (default: shown below)
+          audio: True
         # Optional: list of objects to track from labelmap.txt (default: shown below)
         track:
           - person
