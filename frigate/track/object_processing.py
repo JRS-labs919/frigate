@@ -3,6 +3,7 @@ import datetime
 import json
 import logging
 import queue
+import time
 import threading
 from collections import defaultdict
 from enum import Enum
@@ -794,9 +795,20 @@ class TrackedObjectProcessor(threading.Thread):
             if camera_state is None:
                 continue
 
+            dequeued = time.time()
             camera_state.update(
                 frame_name, frame_time, current_tracked_objects, motion_boxes, regions
             )
+            update_seconds = time.time() - dequeued
+
+            # Every camera shares this loop, so one slow update delays them all
+            # and autotracking then acts on old positions. Say so when it happens.
+            if update_seconds > 0.5 or dequeued - frame_time > 2:
+                logger.warning(
+                    f"Object processing is behind: {camera} frame waited "
+                    f"{dequeued - frame_time:.1f}s, its update took "
+                    f"{update_seconds:.2f}s with {len(current_tracked_objects)} objects"
+                )
 
             self.update_mqtt_motion(camera, camera_config, frame_time, motion_boxes)
 
