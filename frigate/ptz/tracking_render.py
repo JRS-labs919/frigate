@@ -52,6 +52,8 @@ MIN_RUN_SECONDS = 1.0
 # with a hint of where the person should be, the whole frame is still searched
 # this often, in case the hint is wrong
 HINTED_SEARCH_SECONDS = 2.0
+# a live tracking position is used as a hint this long before and after it
+PATH_HINT_REACH_SECONDS = 1.0
 # recordings of one session start within seconds of each other
 MAX_START_SPREAD_SECONDS = 60.0
 
@@ -755,6 +757,39 @@ def lens_hint(
     return hint
 
 
+def path_hint(info: SourceInfo, path: list[list[float]]) -> Hint:
+    """Say where live tracking saw the object in a stream.
+
+    Frigate already followed the object while the session ran. Its positions
+    are a little late and coarse, but they tell which person is the subject
+    and where to look, which saves searching the frame.
+
+    Args:
+        info: The stream that was tracked live.
+        path: Rows of (time, left, top, right, bottom), the box as fractions
+            of the frame.
+    """
+    rows = np.asarray(sorted(path), dtype=np.float64).reshape(-1, 5)
+
+    def hint(when: float) -> tuple[float, float, float, float] | None:
+        if len(rows) == 0:
+            return None
+
+        nearest = rows[np.argmin(np.abs(rows[:, 0] - when))]
+
+        if abs(nearest[0] - when) > PATH_HINT_REACH_SECONDS:
+            return None
+
+        return (
+            nearest[1] * info.width,
+            nearest[2] * info.height,
+            nearest[3] * info.width,
+            nearest[4] * info.height,
+        )
+
+    return hint
+
+
 def analyze(
     info: SourceInfo,
     ffmpeg_path: str,
@@ -1126,11 +1161,15 @@ def run_job(job: dict) -> dict:
     # widest view first: it says where to look in the narrower one
     for order in range(len(sources) - 1, -1, -1):
         wider = order + 1
-        hint = (
-            lens_hint(sources[wider], tracks[wider], sources[order], lens_ratio)
-            if lens_ratio and wider < len(sources)
-            else None
-        )
+        path = (job.get("paths") or {}).get(sources[order].path)
+
+        if path:
+            hint: Hint | None = path_hint(sources[order], path)
+        elif lens_ratio and wider < len(sources):
+            hint = lens_hint(sources[wider], tracks[wider], sources[order], lens_ratio)
+        else:
+            hint = None
+
         tracks[order] = analyze(
             sources[order], ffmpeg_path, detector, face_finder, settings.threads, hint
         )

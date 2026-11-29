@@ -362,6 +362,8 @@ class PtzAutoTracker:
         self.tracking_zoom: dict[str, dict] = {}
         self.clip_recorders: dict[str, TrackingClipRecorder] = {}
         self.session_subject: dict[str, str] = {}
+        # where the tracked object was during the session, for the follow clip
+        self.session_path: dict[str, list[tuple[float, ...]]] = {}
 
         self.config_subscriber = CameraConfigUpdateSubscriber(
             self.config,
@@ -1682,6 +1684,18 @@ class PtzAutoTracker:
 
         self.session_subject[camera] = str(sub_label or obj.obj_data["label"])
 
+        detect = self.config.cameras[camera].detect
+        box = obj.obj_data["box"]
+        self.session_path.setdefault(camera, []).append(
+            (
+                obj.obj_data["frame_time"],
+                box[0] / detect.width,
+                box[1] / detect.height,
+                box[2] / detect.width,
+                box[3] / detect.height,
+            )
+        )
+
     def _clip_recorder(self, camera: str) -> TrackingClipRecorder | None:
         """The clip recorder for a tracked camera, if clips are enabled."""
         clips = self.config.cameras[camera].onvif.autotracking.clips
@@ -1773,6 +1787,7 @@ class PtzAutoTracker:
 
     def _start_tracking_session(self, camera: str, obj: TrackedObject) -> None:
         """Begin the clip and the zoom control of a new tracking session."""
+        self.session_path[camera] = []
         self._note_session_subject(camera, obj)
         recorder = self._clip_recorder(camera)
 
@@ -1890,7 +1905,10 @@ class PtzAutoTracker:
         recorder = self.clip_recorders.get(camera)
 
         if recorder is not None and recorder.recording:
-            recorder.stop(self.session_subject.get(camera, "object"))
+            recorder.stop(
+                self.session_subject.get(camera, "object"),
+                self.session_path.pop(camera, []),
+            )
 
     async def _restore_tracking_zoom(self, camera: str) -> None:
         """Put the zoom back where it belongs between sessions."""

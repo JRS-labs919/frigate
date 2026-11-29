@@ -20,6 +20,7 @@ from frigate.ptz.tracking_render import (
     fill_gaps,
     gaussian_smooth,
     lens_hint,
+    path_hint,
     plan_framing,
     square_region,
 )
@@ -197,6 +198,24 @@ class TestLensHint(unittest.TestCase):
         hint = self._hint((1870.0, 980.0, 1970.0, 1180.0))
         # the wide recording is four seconds long
         self.assertIsNone(hint(9.0))
+
+
+class TestPathHint(unittest.TestCase):
+    """Live tracking positions tell the renderer where to look."""
+
+    def test_nearest_position_in_time_is_used(self) -> None:
+        info = SourceInfo("wide.mkv", 3840, 2160, 25.0, 500, 1000.0)
+        hint = path_hint(
+            info, [[1002.0, 0.5, 0.4, 0.6, 0.8], [1000.0, 0.1, 0.2, 0.2, 0.6]]
+        )
+        self.assertEqual(hint(1000.2), (384.0, 432.0, 768.0, 1296.0))
+        self.assertEqual(hint(1001.8), (1920.0, 864.0, 2304.0, 1728.0))
+
+    def test_no_hint_far_from_any_position(self) -> None:
+        info = SourceInfo("wide.mkv", 3840, 2160, 25.0, 500, 1000.0)
+        hint = path_hint(info, [[1000.0, 0.1, 0.2, 0.2, 0.6]])
+        self.assertIsNone(hint(1005.0))
+        self.assertIsNone(path_hint(info, [])(1000.0))
 
 
 class TestFollower(unittest.TestCase):

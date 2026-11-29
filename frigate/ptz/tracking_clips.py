@@ -296,8 +296,16 @@ class TrackingClipRecorder:
 
         logger.info(f"Recording a tracking clip from {self.source_camera}")
 
-    def stop(self, subject: str) -> None:
-        """Finish the clip in the background and name it after the subject."""
+    def stop(self, subject: str, path: list[tuple[float, ...]] | None = None) -> None:
+        """Finish the clip in the background and name it after the subject.
+
+        Args:
+            subject: Who or what was tracked.
+            path: Where the tracked object was in the tracked camera's frame
+                during the session, as (time, left, top, right, bottom) with
+                the box as fractions of the frame. Tells the follow clip
+                renderer where to look.
+        """
         if not self.processes or self.started is None:
             return
 
@@ -308,7 +316,7 @@ class TrackingClipRecorder:
 
         threading.Thread(
             target=self._finish,
-            args=(processes, started, partials, subject),
+            args=(processes, started, partials, subject, path or []),
             daemon=True,
             name="tracking_clip_finish",
         ).start()
@@ -339,6 +347,7 @@ class TrackingClipRecorder:
         started: datetime.datetime,
         partials: list[str],
         subject: str,
+        path: list[tuple[float, ...]] | None = None,
     ) -> None:
         for process in processes:
             self._close(process)
@@ -360,7 +369,13 @@ class TrackingClipRecorder:
             os.path.dirname(partial),
             clip_file_name(started, self.source_camera, subject),
         )
-        summary = self._render_follow([partial, *extras], final)
+        # the path belongs to the tracked camera: the wide recording when there
+        # is one, otherwise the clip camera itself
+        tracked = extras[0] if extras else partial
+        has_path = bool(path) and (bool(extras) or self.wide_source is None)
+        summary = self._render_follow(
+            [partial, *extras], final, {tracked: path} if has_path else {}
+        )
 
         keep = self.follow is not None and bool(self.follow.get("keep_recordings"))
         remuxed = summary is not None or self._remux(partial, final)
@@ -392,7 +407,12 @@ class TrackingClipRecorder:
             except OSError:
                 logger.debug(f"Could not remove {path}")
 
-    def _render_follow(self, recordings: list[str], final: str) -> dict | None:
+    def _render_follow(
+        self,
+        recordings: list[str],
+        final: str,
+        paths: dict[str, list[tuple[float, ...]] | None] | None = None,
+    ) -> dict | None:
         """Cut the follow clip from the session's recordings.
 
         Returns:
@@ -411,6 +431,7 @@ class TrackingClipRecorder:
             "model": self.follow["model"],
             "face_model": self.follow.get("face_model"),
             "lens_ratio": self.follow.get("lens_ratio"),
+            "paths": paths or {},
             "settings": self.follow.get("settings", {}),
         }
 

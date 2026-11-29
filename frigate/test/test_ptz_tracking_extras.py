@@ -168,6 +168,7 @@ def _tracker(config: FrigateConfig) -> PtzAutoTracker:
     tracker.tracking_zoom = {}
     tracker.clip_recorders = {}
     tracker.session_subject = {}
+    tracker.session_path = {}
     tracker.tracked_object_history = {WIDE: []}
     tracker.onvif = MagicMock()
     tracker.onvif.reolink_set_zoom = AsyncMock(return_value=True)
@@ -177,7 +178,12 @@ def _tracker(config: FrigateConfig) -> PtzAutoTracker:
 
 def _person(box: tuple[int, int, int, int], sub_label: object = None) -> MagicMock:
     obj = MagicMock()
-    obj.obj_data = {"box": box, "label": "person", "sub_label": sub_label}
+    obj.obj_data = {
+        "box": box,
+        "label": "person",
+        "sub_label": sub_label,
+        "frame_time": 1000.0,
+    }
     return obj
 
 
@@ -391,7 +397,13 @@ class TestTrackingSession(unittest.IsolatedAsyncioTestCase):
 
         await tracker._end_tracking_session(WIDE)
 
-        recorder.stop.assert_called_once_with("jake")
+        recorder.stop.assert_called_once()
+        subject, path = recorder.stop.call_args.args
+        self.assertEqual(subject, "jake")
+        # the renderer is told where the person was, as fractions of the frame
+        self.assertEqual(len(path), 2)
+        self.assertEqual(path[0][0], 1000.0)
+        self.assertAlmostEqual(path[0][3], 10 / 1920)
         tracker.onvif.reolink_set_zoom.assert_awaited_once_with(WIDE, 2743)
         self.assertNotIn(WIDE, tracker.tracking_zoom)
 
@@ -627,7 +639,13 @@ class TestFollowClipRecorder(unittest.TestCase):
                 return MagicMock(returncode=1, stdout="12.5\n")
 
             with patch("frigate.ptz.tracking_clips.sp.run", side_effect=run):
-                recorder._finish([MagicMock(), MagicMock()], started, partials, "Jake")
+                recorder._finish(
+                    [MagicMock(), MagicMock()],
+                    started,
+                    partials,
+                    "Jake",
+                    [(1000.0, 0.1, 0.2, 0.3, 0.9)],
+                )
 
             day_dir = os.path.dirname(partials[0])
             final = os.path.join(day_dir, clip_file_name(started, ZOOM, "Jake"))
@@ -636,6 +654,10 @@ class TestFollowClipRecorder(unittest.TestCase):
                 self.assertEqual(clip.read(), b"rendered")
 
             self.assertEqual(jobs[0]["sources"], partials)
+            # the live tracking positions belong to the wide recording
+            self.assertEqual(
+                jobs[0]["paths"], {partials[1]: [[1000.0, 0.1, 0.2, 0.3, 0.9]]}
+            )
             self.assertEqual(jobs[0]["model"]["path"], "/config/model.onnx")
             self.assertEqual(
                 sorted(os.listdir(day_dir)),
