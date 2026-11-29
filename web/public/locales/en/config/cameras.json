@@ -896,6 +896,10 @@
           "label": "Still zone",
           "description": "The camera stays still while the object is expected within this distance of the frame center, where 1.0 is the distance from the center to the frame edge."
         },
+        "lead": {
+          "label": "Lead",
+          "description": "For cameras whose slowest pan is much faster than a walking person: how far a short move goes past an object that is walking away, where 1.0 is the distance from the frame center to its edge. A lead means fewer, larger moves."
+        },
         "tilt_tolerance": {
           "label": "Tilt tolerance",
           "description": "Vertical distance the aim point may drift from the frame center before the camera makes a short tilt correction, where 1.0 is the distance from the center to the frame edge."

@@ -59,6 +59,8 @@ class FollowerSettings:
     max_object_rate: float = 1.0
     # seconds without a new position before the camera is stopped
     coast: float = 0.9
+    # how far a short move goes past an object that is walking away
+    lead: float = 0.0
 
 
 class PanFollower:
@@ -193,6 +195,12 @@ class PanFollower:
             - self.camera_angle(effective)
         )
         slowest = self.levels[0].rate
+
+        if self.stop_at is not None and self.rate != 0:
+            # a short move is under way and ends on its timer; planning it
+            # again from every frame would cut it short
+            return None
+
         self.stop_at = None
 
         # match the object's speed and close the gap over the horizon
@@ -219,7 +227,14 @@ class PanFollower:
             # stop on a timer, without waiting for the next frame
             best = slowest if gap > 0 else -slowest
             closing = slowest - abs(self.object_rate)
-            self.stop_at = now + max(abs(gap) / max(closing, 0.05), 0.15)
+            distance = abs(gap)
+
+            if gap * self.object_rate > 0:
+                # the object is walking away: go a little past it, so the
+                # next move is needed later
+                distance += min(settings.lead, abs(self.object_rate))
+
+            self.stop_at = now + max(distance / max(closing, 0.05), 0.15)
 
         if best == self.rate:
             return None

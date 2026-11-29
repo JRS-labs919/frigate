@@ -1725,6 +1725,7 @@ class PtzAutoTracker:
                     frame_delay=continuous.frame_delay,
                     command_delay=continuous.command_delay,
                     deadband=continuous.deadband,
+                    lead=continuous.lead,
                 ),
             )
             self.follow_locks[camera] = threading.Lock()

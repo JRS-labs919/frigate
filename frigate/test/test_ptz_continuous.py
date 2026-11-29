@@ -186,6 +186,34 @@ class TestFollower(unittest.TestCase):
                 self.assertFalse(velocity is not None and velocity < 0)
                 self.assertAlmostEqual(follower.object_rate, 0.2, delta=0.03)
 
+    def test_short_move_runs_to_its_timer_and_leads_a_walker(self) -> None:
+        # a camera with one fast speed, like a Reolink E1
+        fast = [SpeedLevel(0.5, 1.15)]
+
+        def plan(lead: float) -> tuple[PanFollower, float]:
+            follower = PanFollower(fast, FollowerSettings(deadband=0.25, lead=lead))
+
+            # a person right of center walking right at 0.1 per second
+            for step in range(6):
+                when = 100.0 + step * 0.2
+                follower.observe(when, 0.2 + 0.1 * step * 0.2, when + 0.3)
+
+            self.assertGreater(follower.report(101.2, 0.32, 101.5), 0)
+            assert follower.stop_at is not None
+            return follower, follower.stop_at - 101.5
+
+        follower, plain = plan(0.0)
+        _, leading = plan(0.15)
+        # the lead makes the move longer, so the next one is needed later
+        self.assertGreater(leading, plain + 0.05)
+
+        # frames that arrive during the move do not cut it short
+        stop_at = follower.stop_at
+        self.assertIsNone(follower.report(101.4, 0.2, 101.6))
+        self.assertEqual(follower.stop_at, stop_at)
+        self.assertIsNone(follower.check(stop_at - 0.01))
+        self.assertEqual(follower.check(stop_at + 0.01), 0.0)
+
     def test_velocity_is_signed_like_the_error(self) -> None:
         follower = PanFollower(LEVELS, FollowerSettings())
         self.assertLess(follower.report(100.0, -0.8, 100.6), 0)

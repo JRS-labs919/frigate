@@ -61,6 +61,13 @@ class ContinuousTrackingConfig(FrigateBaseModel):
         title="Still zone",
         description="The camera stays still while the object is expected within this distance of the frame center, where 1.0 is the distance from the center to the frame edge.",
     )
+    lead: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=0.5,
+        title="Lead",
+        description="For cameras whose slowest pan is much faster than a walking person: how far a short move goes past an object that is walking away, where 1.0 is the distance from the frame center to its edge. A lead means fewer, larger moves.",
+    )
     tilt_tolerance: float = Field(
         default=0.2,
         gt=0.0,
