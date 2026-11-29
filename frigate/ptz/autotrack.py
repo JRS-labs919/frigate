@@ -42,6 +42,7 @@ from frigate.const import (
     MODEL_CACHE_DIR,
 )
 from frigate.detectors.detector_config import ModelTypeEnum
+from frigate.ptz.continuous import FollowerSettings, PanFollower, SpeedLevel
 from frigate.ptz.onvif import OnvifController
 from frigate.ptz.tracking_clips import TrackingClipRecorder
 from frigate.track.tracked_object import TrackedObject
@@ -362,6 +363,12 @@ class PtzAutoTracker:
         self.tracking_zoom: dict[str, dict] = {}
         self.clip_recorders: dict[str, TrackingClipRecorder] = {}
         self.session_subject: dict[str, str] = {}
+        # continuous tracking: one follower per camera, its lock, the time
+        # until which a tilt step keeps the pan on hold, and its watchdog
+        self.followers: dict[str, PanFollower] = {}
+        self.follow_locks: dict[str, threading.Lock] = {}
+        self.follow_hold: dict[str, float] = {}
+        self.follow_watchdogs: dict[str, Any] = {}
         # where the tracked object was during the session, for the follow clip
         self.session_path: dict[str, list[tuple[float, ...]]] = {}
 
@@ -1601,7 +1608,11 @@ class PtzAutoTracker:
 
                 self.tracked_object_history[camera].append(copy.deepcopy(obj.obj_data))
                 self._start_tracking_session(camera, obj)
-                self._autotrack_move_ptz(camera, obj)
+
+                if self._follower(camera) is not None:
+                    self._follow(camera, obj, new=True)
+                else:
+                    self._autotrack_move_ptz(camera, obj)
 
                 return
 
@@ -1621,6 +1632,11 @@ class PtzAutoTracker:
                 self._calculate_tracked_object_metrics(camera, obj)
                 self._note_session_subject(camera, obj)
                 self._update_tracking_zoom(camera, obj)
+
+                if self._follower(camera) is not None:
+                    # every frame counts here, the ones taken in motion too
+                    self._follow(camera, obj)
+                    return
 
                 if not ptz_moving_at_frame_time(
                     obj.obj_data["frame_time"],
@@ -1671,9 +1687,142 @@ class PtzAutoTracker:
                         copy.deepcopy(obj.obj_data)
                     )
                     self._calculate_tracked_object_metrics(camera, obj)
-                    self._autotrack_move_ptz(camera, obj)
+
+                    if self._follower(camera) is not None:
+                        self._follow(camera, obj, new=True)
+                    else:
+                        self._autotrack_move_ptz(camera, obj)
 
                 return
+
+    def _follower(self, camera: str) -> PanFollower | None:
+        """The continuous tracking follower of a camera, if it is enabled."""
+        onvif_config = self.config.cameras[camera].onvif
+        continuous = onvif_config.autotracking.continuous
+        emulated = onvif_config.emulated_relative_move
+
+        if not continuous.enabled or not emulated.enabled:
+            return None
+
+        if camera not in self.followers:
+            levels = [
+                SpeedLevel(speed.velocity, speed.pan_rate)
+                for speed in continuous.speeds
+            ]
+
+            if not levels:
+                levels = [SpeedLevel(emulated.velocity, emulated.pan_rate)]
+
+                if emulated.fast is not None:
+                    levels.append(
+                        SpeedLevel(emulated.fast.velocity, emulated.fast.pan_rate)
+                    )
+
+            self.followers[camera] = PanFollower(
+                levels,
+                FollowerSettings(
+                    frame_delay=continuous.frame_delay,
+                    command_delay=continuous.command_delay,
+                    deadband=continuous.deadband,
+                ),
+            )
+            self.follow_locks[camera] = threading.Lock()
+
+        return self.followers[camera]
+
+    def _follow(self, camera: str, obj: TrackedObject, new: bool = False) -> None:
+        """Adjust the continuous pan, and the tilt, to a new object position.
+
+        Args:
+            camera: The camera that tracks the object.
+            obj: The tracked object, with its latest box.
+            new: Whether tracking of this object starts here.
+        """
+        follower = self.followers[camera]
+        continuous = self.config.cameras[camera].onvif.autotracking.continuous
+        pan_error, tilt_error = self._aim_error(camera, obj.obj_data["box"])
+        now = time.time()
+
+        with self.follow_locks[camera]:
+            if new:
+                follower.reset()
+
+            if now < self.follow_hold.get(camera, 0.0):
+                # a tilt step is running; the pan resumes after it
+                return
+
+            velocity = follower.report(obj.obj_data["frame_time"], pan_error, now)
+            rate = follower.rate
+            tilt_due = abs(tilt_error) > continuous.tilt_tolerance and (
+                rate == 0 or abs(tilt_error) > 2 * continuous.tilt_tolerance
+            )
+
+            if tilt_due:
+                # the camera cannot pan and tilt at once: pause the pan, and
+                # wait for frames taken after the step before judging again
+                follower.halt(now)
+                self.follow_hold[camera] = (
+                    now + continuous.frame_delay + continuous.command_delay + 1.0
+                )
+
+        logger.debug(
+            f"{camera}: Follow pan error {pan_error:.2f}, tilt error {tilt_error:.2f}, "
+            f"object speed {follower.object_rate:.2f}, camera speed {rate:.2f}"
+        )
+
+        if tilt_due:
+            logger.debug(f"{camera}: Follow tilt step {tilt_error:.2f}")
+            asyncio.run_coroutine_threadsafe(
+                self.onvif.tilt_step(camera, tilt_error * 0.8), self.onvif.loop
+            )
+        elif velocity is not None:
+            asyncio.run_coroutine_threadsafe(
+                self.onvif.pan_continuously(camera, velocity), self.onvif.loop
+            )
+
+        if camera not in self.follow_watchdogs:
+            self.follow_watchdogs[camera] = asyncio.run_coroutine_threadsafe(
+                self._follow_watchdog(camera), self.onvif.loop
+            )
+
+    async def _follow_watchdog(self, camera: str) -> None:
+        """Stop a continuous pan whose object has not been seen for a moment.
+
+        A continuous move runs until it is stopped, so a lost object must
+        never leave the camera turning.
+        """
+        follower = self.followers[camera]
+
+        while not self.stop_event.is_set():
+            # short moves toward a slow object end on this timer, so it is fine
+            await asyncio.sleep(0.05)
+
+            with self.follow_locks[camera]:
+                stop = follower.check(time.time()) is not None
+
+            if stop:
+                logger.debug(f"{camera}: Follow stops the pan")
+                await self.onvif.pan_continuously(camera, 0)
+
+        # Frigate is shutting down
+        await self.onvif.pan_continuously(camera, 0)
+
+    def _stop_following(self, camera: str) -> None:
+        """Stop the continuous pan when tracking of an object ends."""
+        follower = self.followers.get(camera)
+
+        if follower is None:
+            return
+
+        with self.follow_locks[camera]:
+            moving = follower.rate != 0
+            follower.halt(time.time())
+            follower.reset()
+
+        if moving:
+            asyncio.run_coroutine_threadsafe(
+                self.onvif.pan_continuously(camera, 0), self.onvif.loop
+            )
 
     def _note_session_subject(self, camera: str, obj: TrackedObject) -> None:
         """Remember who or what is tracked, to name the session's clip."""
@@ -1931,6 +2080,7 @@ class PtzAutoTracker:
                 logger.debug(
                     f"{camera}: End object: {obj.obj_data['id']} {obj.obj_data['box']}"
                 )
+                self._stop_following(camera)
                 self.tracked_object[camera] = None
                 self.tracked_object_metrics[camera] = {
                     "max_target_box": AUTOTRACKING_MAX_AREA_RATIO

@@ -352,8 +352,13 @@ class TrackedObject:
             if self.obj_data["frame_time"] - self.previous["frame_time"] > 60:
                 significant_change = True
 
-            # update autotrack at most 3 objects per second
-            if self.obj_data["frame_time"] - self.previous["frame_time"] >= (1 / 3):
+            # update autotrack at most 3 objects per second, except for
+            # continuous tracking, which steers on every frame
+            autotracking = self.camera_config.onvif.autotracking
+
+            if (autotracking.enabled and autotracking.continuous.enabled) or (
+                self.obj_data["frame_time"] - self.previous["frame_time"] >= (1 / 3)
+            ):
                 autotracker_update = True
 
             # update path

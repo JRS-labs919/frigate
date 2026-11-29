@@ -20,6 +20,61 @@ class AutotrackAimEnum(str, Enum):
     head = "head"
 
 
+class PanSpeedConfig(FrigateBaseModel):
+    velocity: float = Field(
+        gt=0.0,
+        le=1.0,
+        title="Velocity",
+        description="Continuous move velocity (0 to 1) sent to the camera.",
+    )
+    pan_rate: float = Field(
+        gt=0.0,
+        title="Pan rate",
+        description="How far the image pans per second at this velocity, where 1.0 moves the frame center to the frame edge.",
+    )
+
+
+class ContinuousTrackingConfig(FrigateBaseModel):
+    enabled: bool = Field(
+        default=False,
+        title="Continuous tracking",
+        description="Follow the tracked object by panning continuously and adjusting the speed, instead of making one timed move and waiting for the next frame. Needs emulated relative moves, whose velocities and pan rates give the speeds to choose from.",
+    )
+    frame_delay: float = Field(
+        default=0.55,
+        ge=0.0,
+        le=3.0,
+        title="Frame delay",
+        description="Seconds between the camera seeing a scene and Frigate receiving the frame. Continuous tracking uses it to work out where the camera has turned to since a frame was taken.",
+    )
+    command_delay: float = Field(
+        default=0.15,
+        ge=0.0,
+        le=2.0,
+        title="Command delay",
+        description="Seconds between a speed command being sent and the camera changing speed.",
+    )
+    deadband: float = Field(
+        default=0.08,
+        ge=0.0,
+        le=0.5,
+        title="Still zone",
+        description="The camera stays still while the object is expected within this distance of the frame center, where 1.0 is the distance from the center to the frame edge.",
+    )
+    tilt_tolerance: float = Field(
+        default=0.25,
+        gt=0.0,
+        le=1.0,
+        title="Tilt tolerance",
+        description="Vertical distance the aim point may drift from the frame center before the camera makes a short tilt correction, where 1.0 is the distance from the center to the frame edge.",
+    )
+    speeds: list[PanSpeedConfig] = Field(
+        default_factory=list,
+        title="Pan speeds",
+        description="Speeds to choose from, each a velocity and the pan rate measured at it. Leave empty to use the velocity and the fast velocity of the emulated relative moves.",
+    )
+
+
 class FollowClipConfig(FrigateBaseModel):
     enabled: bool = Field(
         default=False,
@@ -121,6 +176,11 @@ class PtzAutotrackConfig(FrigateBaseModel):
         default_factory=TrackingClipConfig,
         title="Tracking clips",
         description="Save a video clip of each autotracking session.",
+    )
+    continuous: ContinuousTrackingConfig = Field(
+        default_factory=ContinuousTrackingConfig,
+        title="Continuous tracking",
+        description="Pan continuously after the tracked object instead of in timed steps.",
     )
     track: list[str] = Field(
         default=DEFAULT_TRACKED_OBJECTS,

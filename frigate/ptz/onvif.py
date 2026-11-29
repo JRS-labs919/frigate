@@ -64,6 +64,8 @@ class OnvifController:
         self.ptz_metrics = ptz_metrics
 
         self.status_locks: dict[str, asyncio.Lock] = {}
+        # one continuous tracking command at a time per camera, in order
+        self.follow_locks: dict[str, asyncio.Lock] = {}
 
         # Create a dedicated event loop and run it in a separate thread
         self.loop = asyncio.new_event_loop()
@@ -824,6 +826,89 @@ class OnvifController:
                 )
             except (Fault, ONVIFError, TransportError) as e:
                 logger.error(f"Onvif failed to stop {camera_name}: {e}")
+
+    def _mark_moving(self, camera_name: str, moving: bool) -> None:
+        """Record for the detection pipeline whether the camera is in motion."""
+        metrics = self.ptz_metrics[camera_name]
+        self.cams[camera_name]["active"] = moving
+
+        if moving and metrics.motor_stopped.is_set():
+            metrics.motor_stopped.clear()
+            metrics.start_time.value = metrics.frame_time.value
+            metrics.stop_time.value = 0
+        elif not moving and not metrics.motor_stopped.is_set():
+            metrics.motor_stopped.set()
+            metrics.stop_time.value = metrics.frame_time.value
+
+    async def pan_continuously(self, camera_name: str, velocity: float) -> None:
+        """Start, change or stop a continuous pan for continuous autotracking.
+
+        Args:
+            camera_name: The camera to move.
+            velocity: Pan velocity from -1 (left) to 1 (right). 0 stops the camera.
+        """
+        if camera_name not in self.cams or not self.cams[camera_name]["init"]:
+            return
+
+        lock = self.follow_locks.setdefault(camera_name, asyncio.Lock())
+
+        async with lock:
+            move_request = self.cams[camera_name]["move_request"]
+            ptz = self.cams[camera_name]["ptz"]
+
+            try:
+                if velocity == 0:
+                    await ptz.Stop(
+                        {
+                            "ProfileToken": move_request.ProfileToken,
+                            "PanTilt": True,
+                            "Zoom": False,
+                        }
+                    )
+                else:
+                    move_request.Velocity = {"PanTilt": {"x": velocity, "y": 0}}
+                    await ptz.ContinuousMove(move_request)
+            except (Fault, ONVIFError, TransportError, Exception) as e:
+                logger.warning(f"Onvif continuous pan of {camera_name} failed: {e}")
+
+                if velocity == 0:
+                    # the camera may still be turning; the caller tries again
+                    return
+
+            self._mark_moving(camera_name, velocity != 0)
+
+    async def tilt_step(self, camera_name: str, tilt: float) -> None:
+        """Make one short tilt during continuous autotracking.
+
+        The cameras this is for cannot pan and tilt at once, so the pan is
+        stopped first and left stopped. The tracker starts it again.
+
+        Args:
+            camera_name: The camera to move.
+            tilt: Tilt distance from -1 to 1, where 1 moves the center to the top edge.
+        """
+        if camera_name not in self.cams or not self.cams[camera_name]["init"]:
+            return
+
+        lock = self.follow_locks.setdefault(camera_name, asyncio.Lock())
+
+        async with lock:
+            emulated = self.config.cameras[camera_name].onvif.emulated_relative_move
+            velocity, rate, latency = self._emulated_axis_speed(
+                camera_name, "y", abs(tilt)
+            )
+            duration = min(max(abs(tilt) / rate - latency, 0), emulated.max_duration)
+            self._mark_moving(camera_name, True)
+
+            try:
+                await self._emulated_pulse(
+                    camera_name, 0, math.copysign(velocity, tilt), duration
+                )
+                await asyncio.sleep(latency)
+            except (Fault, ONVIFError, TransportError, Exception) as e:
+                logger.warning(f"Onvif tilt step of {camera_name} failed: {e}")
+            finally:
+                self._mark_moving(camera_name, False)
 
     async def _move_relative_emulated(
         self, camera_name: str, pan: float, tilt: float
