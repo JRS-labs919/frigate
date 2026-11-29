@@ -6,6 +6,8 @@ import queue
 import threading
 import time
 from collections import defaultdict
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from enum import Enum
 from multiprocessing import Queue as MpQueue
 from multiprocessing.synchronize import Event as MpEvent
@@ -112,8 +114,20 @@ class TrackedObjectProcessor(threading.Thread):
             lambda: defaultdict(dict)
         )
 
+        # snapshots are encoded here, in the order their objects ended
+        self.snapshot_executor = ThreadPoolExecutor(
+            max_workers=1, thread_name_prefix="snapshot_writer"
+        )
+
         for camera in self.config.cameras.keys():
             self.create_camera_state(camera)
+
+    @staticmethod
+    def _write_snapshot(write: Callable[[], None], object_id: str) -> None:
+        try:
+            write()
+        except Exception:
+            logger.exception(f"Unable to save snapshot for {object_id}")
 
     def create_camera_state(self, camera: str) -> None:
         """Creates a new camera state."""
@@ -166,9 +180,17 @@ class TrackedObjectProcessor(threading.Thread):
             if obj.has_snapshot or obj.has_clip:
                 obj.write_thumbnail_to_disk()
 
-            # write the snapshot to disk
+            # Write the snapshot to disk on another thread. Encoding a full
+            # resolution snapshot takes seconds, and while this loop waits no
+            # camera's objects are updated, so autotracking acts on old
+            # positions. A camera move ends many objects at once.
             if obj.has_snapshot:
-                obj.write_snapshot_to_disk()
+                write_snapshot = obj.snapshot_writer()
+
+                if write_snapshot is not None:
+                    self.snapshot_executor.submit(
+                        self._write_snapshot, write_snapshot, obj.obj_data["id"]
+                    )
 
             if not obj.false_positive:
                 message = {
@@ -844,6 +866,9 @@ class TrackedObjectProcessor(threading.Thread):
         # shut down camera states
         for state in self.camera_states.values():
             state.shutdown()
+
+        # let queued snapshots finish
+        self.snapshot_executor.shutdown(wait=True)
 
         self.requestor.stop()
         self.detection_publisher.stop()

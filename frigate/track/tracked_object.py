@@ -4,6 +4,7 @@ import logging
 import math
 import os
 from collections import defaultdict
+from collections.abc import Callable
 from statistics import median
 from typing import Any, cast
 
@@ -513,19 +514,78 @@ class TrackedObject:
             estimated_speed=self.thumbnail_data["current_estimated_speed"],
         )
 
-    def write_snapshot_to_disk(self) -> None:
-        webp_bytes = self.get_clean_webp()
-        if webp_bytes is None:
-            logger.warning(f"Unable to save snapshot for {self.obj_data['id']}.")
-        else:
-            with open(
-                os.path.join(
-                    CLIPS_DIR,
-                    f"{self.camera_config.name}-{self.obj_data['id']}-clean.webp",
-                ),
-                "wb",
-            ) as p:
+    def snapshot_writer(self) -> Callable[[], None] | None:
+        """Prepare writing the clean snapshot so it can run on another thread.
+
+        Encoding a full resolution snapshot takes seconds on a large frame,
+        too long for the loop that processes every camera's objects. The
+        frame is taken here because the frame cache may drop it before the
+        write runs.
+
+        Returns:
+            A function that encodes and writes the snapshot, or None when
+            there is nothing to write.
+        """
+        object_id = self.obj_data["id"]
+
+        if self.thumbnail_data is None:
+            logger.warning(f"Unable to save snapshot for {object_id}.")
+            return None
+
+        thumbnail_data = dict(self.thumbnail_data)
+        frame_time = thumbnail_data["frame_time"]
+        cached = self.frame_cache.get(frame_time)
+
+        if cached is None:
+            logger.warning(
+                f"Unable to create snapshot because frame {frame_time} is not in the cache"
+            )
+            logger.warning(f"Unable to save snapshot for {object_id}.")
+            return None
+
+        frame = cached["frame"]
+        label = self.obj_data["label"]
+        color = self.colormap.get(label, (255, 255, 255))
+        quality = self.camera_config.snapshots.quality
+        timestamp_style = self.camera_config.timestamp_style
+        path = os.path.join(
+            CLIPS_DIR, f"{self.camera_config.name}-{object_id}-clean.webp"
+        )
+
+        def write() -> None:
+            webp_bytes, _ = get_snapshot_bytes(
+                cv2.cvtColor(frame, cv2.COLOR_YUV2BGR_I420),
+                frame_time,
+                ext="webp",
+                timestamp=False,
+                bounding_box=False,
+                crop=False,
+                height=None,
+                quality=quality,
+                label=label,
+                box=thumbnail_data["box"],
+                score=thumbnail_data["score"],
+                area=thumbnail_data["area"],
+                attributes=thumbnail_data["attributes"],
+                color=color,
+                timestamp_style=timestamp_style,
+                estimated_speed=thumbnail_data["current_estimated_speed"],
+            )
+
+            if webp_bytes is None:
+                logger.warning(f"Unable to save snapshot for {object_id}.")
+                return
+
+            with open(path, "wb") as p:
                 p.write(webp_bytes)
+
+        return write
+
+    def write_snapshot_to_disk(self) -> None:
+        write = self.snapshot_writer()
+
+        if write is not None:
+            write()
 
     def write_thumbnail_to_disk(self) -> None:
         if not self.camera_config.name:
