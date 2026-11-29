@@ -96,5 +96,20 @@
       "reclassifyFailed": "Failed to reclassify face: {{errorMessage}}",
       "updateFaceScoreFailed": "Failed to update face score: {{errorMessage}}"
     }
+  },
+  "sections": {
+    "aria": "Face library sections",
+    "confirm": "To confirm",
+    "library": "Library"
+  },
+  "library": {
+    "images_one": "{{count}} image",
+    "images_other": "{{count}} images",
+    "empty": {
+      "title": "No trained faces yet",
+      "description": "Name a face under To confirm, or add a face, to start the library."
+    },
+    "open_one": "Open {{name}}, {{count}} image",
+    "open_other": "Open {{name}}, {{count}} images"
   }
 }

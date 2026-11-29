@@ -33,6 +33,8 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Toaster } from "@/components/ui/sonner";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { baseUrl } from "@/api/baseUrl";
 import {
   Tooltip,
   TooltipContent,
@@ -75,6 +77,10 @@ import {
   ClassifiedEvent,
 } from "@/types/classification";
 
+// Page value for the overview of every trained person. Face names cannot
+// contain "#", so it can never collide with a collection.
+const LIBRARY_OVERVIEW = "#library";
+
 export default function FaceLibrary() {
   const { t } = useTranslation(["views/faceLibrary"]);
 
@@ -112,6 +118,10 @@ export default function FaceLibrary() {
     () => faceData?.["train"] || [],
     [faceData],
   );
+
+  // the page has two sections: faces still to confirm, and the library of
+  // trained people (its overview, or one person's images)
+  const section = pageToggle === "train" ? "confirm" : "library";
 
   // upload
 
@@ -391,16 +401,34 @@ export default function FaceLibrary() {
         onFinish={refreshFaces}
       />
 
-      <div className="relative mb-2 flex h-11 w-full items-center justify-between">
-        <LibrarySelector
-          pageToggle={pageToggle}
-          faceData={faceData}
-          faces={faces}
-          trainImages={trainImages}
-          setPageToggle={setPageToggle}
-          onDelete={onDelete}
-          onRename={onRename}
-        />
+      <div className="relative mb-2 flex min-h-11 w-full flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <Tabs value={section}>
+            <TabsList aria-label={t("sections.aria")}>
+              <TabsTrigger
+                value="confirm"
+                className="gap-2"
+                onClick={() => setPageToggle("train")}
+              >
+                {t("sections.confirm")}
+                <span className="font-mono text-xs text-muted-foreground">
+                  {trainImages.length}
+                </span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="library"
+                className="gap-2"
+                // also from one person's images back to the overview
+                onClick={() => setPageToggle(LIBRARY_OVERVIEW)}
+              >
+                {t("sections.library")}
+                <span className="font-mono text-xs text-muted-foreground">
+                  {faces.length}
+                </span>
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
         {selectedFaces?.length > 0 ? (
           <div className="flex items-center justify-center gap-2">
             <div className="mx-1 flex w-auto items-center justify-center text-sm text-muted-foreground">
@@ -452,7 +480,7 @@ export default function FaceLibrary() {
               <LuScanFace className="size-7 rounded-md p-1 text-secondary-foreground" />
               {isDesktop && t("button.addFace")}
             </Button>
-            {pageToggle != "train" && (
+            {pageToggle != "train" && pageToggle != LIBRARY_OVERVIEW && (
               <Button className="flex gap-2" onClick={() => setUpload(true)}>
                 <LuImagePlus className="size-7 rounded-md p-1 text-secondary-foreground" />
                 {isDesktop && t("button.uploadImage")}
@@ -461,7 +489,28 @@ export default function FaceLibrary() {
           </div>
         )}
       </div>
-      {pageToggle && faceImages?.length === 0 && pageToggle !== "train" ? (
+      {section === "library" && pageToggle !== LIBRARY_OVERVIEW && (
+        // switch between people, rename or delete one
+        <div className="mb-2 flex">
+          <LibrarySelector
+            pageToggle={pageToggle}
+            faceData={faceData}
+            faces={faces}
+            trainImages={trainImages}
+            setPageToggle={setPageToggle}
+            onDelete={onDelete}
+            onRename={onRename}
+          />
+        </div>
+      )}
+      {pageToggle === LIBRARY_OVERVIEW ? (
+        <PeopleGrid
+          faces={faces}
+          faceData={faceData}
+          onOpen={setPageToggle}
+          onAddFace={() => setAddFace(true)}
+        />
+      ) : pageToggle && faceImages?.length === 0 && pageToggle !== "train" ? (
         <div className="absolute left-1/2 top-1/2 isolate flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-3 text-center">
           <HudEmptyIcon>
             <LuFolderCheck className="size-10" />
@@ -527,7 +576,7 @@ function LibrarySelector({
       const imageIds = faceData?.[faceName] || [];
 
       onDelete(faceName, imageIds, true);
-      setPageToggle("train");
+      setPageToggle(LIBRARY_OVERVIEW);
     },
     [faceData, onDelete, setPageToggle],
   );
@@ -709,6 +758,78 @@ type TrainingGridProps = {
     opts?: boolean | { revalidate?: boolean },
   ) => Promise<FaceLibraryData | undefined>;
 };
+type PeopleGridProps = {
+  faces: string[];
+  faceData?: FaceLibraryData;
+  onOpen: (name: string) => void;
+  onAddFace: () => void;
+};
+
+/** Library overview: one card per trained person. */
+function PeopleGrid({ faces, faceData, onOpen, onAddFace }: PeopleGridProps) {
+  const { t } = useTranslation(["views/faceLibrary"]);
+
+  if (faceData === undefined) {
+    return (
+      <ActivityIndicator className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 items-center text-center" />
+    );
+  }
+
+  if (faces.length == 0) {
+    return (
+      <EmptyCard
+        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 items-center text-center"
+        icon={<AddFaceIcon className="size-16" />}
+        title={t("library.empty.title")}
+        description={t("library.empty.description")}
+        buttonText={t("button.addFace")}
+        onClick={onAddFace}
+      />
+    );
+  }
+
+  return (
+    <ul className="scrollbar-container grid grid-cols-2 gap-3 overflow-y-auto p-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-8">
+      {faces.map((name) => {
+        const images = faceData[name] ?? [];
+
+        return (
+          <li key={name}>
+            <button
+              type="button"
+              className="hf hud-tile group relative block aspect-square w-full cursor-pointer overflow-hidden bg-black text-left"
+              aria-label={t("library.open", { name, count: images.length })}
+              onClick={() => onOpen(name)}
+            >
+              {images.length > 0 ? (
+                <img
+                  className="size-full object-cover"
+                  src={`${baseUrl}clips/faces/${name}/${images[0]}`}
+                  alt=""
+                  loading="lazy"
+                />
+              ) : (
+                <span className="flex size-full items-center justify-center text-muted-foreground">
+                  <AddFaceIcon className="size-10" />
+                </span>
+              )}
+              <span className="hud-brackets" aria-hidden="true" />
+              <span className="absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-2 bg-gradient-to-t from-black/80 to-transparent p-2 pt-6 text-white">
+                <span className="min-w-0 flex-1 truncate font-display text-sm smart-capitalize">
+                  {name}
+                </span>
+                <span className="shrink-0 font-mono text-xs text-white/70">
+                  {t("library.images", { count: images.length })}
+                </span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function TrainingGrid({
   config,
   contentRef,

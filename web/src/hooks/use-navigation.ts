@@ -91,7 +91,8 @@ export default function useNavigation(
           icon: TbFaceId,
           title: "menu.faceLibrary",
           url: "/faces",
-          enabled: isDesktop && config?.face_recognition.enabled && isAdmin,
+          // confirming and naming faces is something to do from a phone too
+          enabled: config?.face_recognition.enabled && isAdmin,
         },
         {
           id: ID_TRACKING_CLIPS,

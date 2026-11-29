@@ -96,6 +96,19 @@ async function openGroupedFaceDialog(app: FrigateApp): Promise<Locator> {
 }
 
 /**
+ * Opens the Library section and one person's images from its overview.
+ */
+async function openPerson(app: FrigateApp, name?: string) {
+  await app.page.getByRole("tab", { name: /Library/ }).click();
+  await app.page
+    .getByRole("button", {
+      name: name ? new RegExp(`^Open ${name},`) : /^Open /,
+    })
+    .first()
+    .click();
+}
+
+/**
  * Opens the LibrarySelector dropdown (the single button at the top-left of
  * the Face Library page) and returns the dropdown menu locator.
  *
@@ -104,6 +117,8 @@ async function openGroupedFaceDialog(app: FrigateApp): Promise<Locator> {
  * collections (alice, bob, charlie) are items inside this dropdown.
  */
 async function openLibraryDropdown(app: FrigateApp): Promise<Locator> {
+  // The selector belongs to one person's images: Library tab, then a person.
+  await openPerson(app);
   // The trigger is the first button on the page with a parenthesised count.
   const trigger = app.page
     .getByRole("button")
@@ -148,6 +163,63 @@ test.describe("Face Library — collection selector @high", () => {
     ).toBeVisible({ timeout: 5_000 });
     await expect(
       menu.locator('[role="menuitem"]').filter({ hasText: /bob/i }).first(),
+    ).toBeVisible();
+  });
+});
+
+test.describe("Face Library — sections @high", () => {
+  test("opens on the faces to confirm, with counts on both tabs", async ({
+    frigateApp,
+  }) => {
+    await installGroupedFaces(frigateApp);
+    await frigateApp.goto("/faces");
+
+    const confirm = frigateApp.page.getByRole("tab", { name: /To confirm/ });
+    const library = frigateApp.page.getByRole("tab", { name: /Library/ });
+    await expect(confirm).toHaveAttribute("aria-selected", "true");
+    await expect(confirm).toContainText("2");
+    await expect(library).toContainText("3");
+    await expect(
+      frigateApp.page.locator('img[src*="clips/faces/train/"]').first(),
+    ).toBeVisible();
+  });
+
+  test("library shows one card per trained person", async ({ frigateApp }) => {
+    await frigateApp.installDefaults({ faces: basicFacesMock() });
+    await frigateApp.goto("/faces");
+    await frigateApp.page.getByRole("tab", { name: /Library/ }).click();
+
+    await expect(
+      frigateApp.page.getByRole("button", { name: /^Open /, exact: false }),
+    ).toHaveCount(3);
+    await expect(
+      frigateApp.page.getByRole("button", { name: "Open alice, 2 images" }),
+    ).toBeVisible();
+  });
+
+  test("a person card opens their images, the tab returns to the overview", async ({
+    frigateApp,
+  }) => {
+    await frigateApp.installDefaults({ faces: basicFacesMock() });
+    await frigateApp.goto("/faces");
+    await openPerson(frigateApp, "alice");
+
+    await expect(
+      frigateApp.page.locator('img[src*="clips/faces/alice/"]'),
+    ).toHaveCount(2);
+
+    await frigateApp.page.getByRole("tab", { name: /Library/ }).click();
+    await expect(
+      frigateApp.page.getByRole("button", { name: /^Open bob,/ }),
+    ).toBeVisible();
+  });
+
+  test("empty library offers to add a face", async ({ frigateApp }) => {
+    await frigateApp.installDefaults({ faces: emptyFacesMock() });
+    await frigateApp.goto("/faces");
+    await frigateApp.page.getByRole("tab", { name: /Library/ }).click();
+    await expect(
+      frigateApp.page.getByText("No trained faces yet"),
     ).toBeVisible();
   });
 });
@@ -510,15 +582,13 @@ test.describe("FaceSelectionDialog @high", () => {
 
     // User-visible confirmation: click something outside the dialog
     // and assert it actually responds.
-    const librarySelector = frigateApp.page
-      .getByRole("button")
-      .filter({ hasText: /\(\d+\)/ })
-      .first();
-    await librarySelector.click();
+    const libraryTab = frigateApp.page.getByRole("tab", { name: /Library/ });
+    await libraryTab.click();
+    await expect(libraryTab).toHaveAttribute("aria-selected", "true", {
+      timeout: 3_000,
+    });
     await expect(
-      frigateApp.page
-        .locator('[role="menu"], [data-radix-menu-content]')
-        .first(),
+      frigateApp.page.getByRole("button", { name: /^Open alice,/ }),
     ).toBeVisible({ timeout: 3_000 });
   });
 });
@@ -554,12 +624,42 @@ test.describe("Face Library: return from Explore @high", () => {
 test.describe("Face Library — mobile @high @mobile", () => {
   test.skip(({ frigateApp }) => !frigateApp.isMobile, "Mobile-only");
 
+  test("bottom bar has a Faces entry that opens the page", async ({
+    frigateApp,
+  }) => {
+    await frigateApp.installDefaults({
+      faces: basicFacesMock(),
+      config: { face_recognition: { enabled: true } },
+    });
+    await frigateApp.goto("/");
+
+    const entry = frigateApp.page.locator(
+      '[data-bottombar="true"] a[href="/faces"]',
+    );
+    await expect(entry).toBeVisible();
+    await entry.click();
+    await expect(frigateApp.page).toHaveURL(/\/faces/);
+    await expect(
+      frigateApp.page.getByRole("tab", { name: /To confirm/ }),
+    ).toHaveAttribute("aria-selected", "true");
+
+    const widths = await frigateApp.page
+      .locator(
+        '[data-bottombar="true"] a, [data-bottombar="true"] [aria-haspopup]',
+      )
+      .evaluateAll((elements) =>
+        elements.map((element) => element.getBoundingClientRect().width),
+      );
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(44);
+  });
+
   test("mobile library selector dropdown closes cleanly on Escape", async ({
     frigateApp,
   }) => {
     // Migrated from radix-overlay-regressions.spec.ts.
     await installGroupedFaces(frigateApp);
     await frigateApp.goto("/faces");
+    await openPerson(frigateApp);
 
     const selector = frigateApp.page
       .getByRole("button")
