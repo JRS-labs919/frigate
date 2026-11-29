@@ -99,7 +99,8 @@ export default function useNavigation(
           icon: LuClapperboard,
           title: "menu.trackingClips",
           url: "/tracking",
-          enabled: isDesktop && isAdmin && hasTrackingClips,
+          // unlike the other admin pages this one is built for phones too
+          enabled: isAdmin && hasTrackingClips,
         },
         {
           id: ID_CLASSIFICATION,

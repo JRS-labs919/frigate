@@ -64,13 +64,12 @@ test.describe("Tracking Clips @medium", () => {
   test("nav entry appears only when a camera saves clips", async ({
     frigateApp,
   }) => {
-    test.skip(frigateApp.isMobile, "Rail entry is desktop-only");
     await frigateApp.goto("/");
     await expect(frigateApp.page.locator('a[href="/tracking"]')).toHaveCount(0);
   });
 
   test("nav entry opens the page", async ({ frigateApp }) => {
-    test.skip(frigateApp.isMobile, "Rail entry is desktop-only");
+    // on the rail on desktop and in the bottom bar on mobile
     await frigateApp.installDefaults({ config: CLIPS_ENABLED });
     await mockClips(frigateApp, CLIPS);
     await frigateApp.goto("/");
@@ -137,6 +136,29 @@ test.describe("Tracking Clips @medium", () => {
 });
 
 test.describe("Tracking Clips — mobile @medium @mobile", () => {
+  test("bottom bar keeps every item tappable with the Clips entry", async ({
+    frigateApp,
+  }) => {
+    test.skip(!frigateApp.isMobile, "Bottom bar is mobile-only");
+    await frigateApp.installDefaults({ config: CLIPS_ENABLED });
+    await mockClips(frigateApp, CLIPS);
+    await frigateApp.goto("/");
+
+    const items = frigateApp.page.locator(
+      '[data-bottombar="true"] a, [data-bottombar="true"] [aria-haspopup]',
+    );
+    await expect(
+      frigateApp.page.locator('[data-bottombar="true"] a[href="/tracking"]'),
+    ).toBeVisible();
+
+    const widths = await items.evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().width),
+    );
+    expect(widths.length).toBeGreaterThanOrEqual(6);
+    // WCAG 2.5.8 minimum target is 24 px; aim for a comfortable 44 px
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(44);
+  });
+
   test("page renders without horizontal overflow", async ({ frigateApp }) => {
     test.skip(!frigateApp.isMobile, "Mobile-only layout check");
     await mockClips(frigateApp, CLIPS);
