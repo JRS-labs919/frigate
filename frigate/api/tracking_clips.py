@@ -76,7 +76,6 @@ def get_tracking_clip(day: str, file_name: str, download: bool = False):
         path,
         media_type=MEDIA_TYPES[os.path.splitext(file_name)[1]],
         filename=f"{day}_{file_name}" if download else None,
-        headers={"Cache-Control": "private, max-age=3600"},
     )
 
 

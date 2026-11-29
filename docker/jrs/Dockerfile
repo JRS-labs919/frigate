@@ -11,6 +11,7 @@ RUN rm -rf /opt/frigate/frigate /opt/frigate/migrations /opt/frigate/web
 COPY frigate/ /opt/frigate/frigate/
 COPY migrations/ /opt/frigate/migrations/
 COPY web/dist/ /opt/frigate/web/
+COPY docker/main/rootfs/usr/local/nginx/conf/nginx.conf /usr/local/nginx/conf/nginx.conf
 # the upstream build moves the editor workers next to the other assets
 RUN if [ -d /opt/frigate/web/BASE_PATH ]; then \
         mv /opt/frigate/web/BASE_PATH/monacoeditorwork/* /opt/frigate/web/assets/ \
