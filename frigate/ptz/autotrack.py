@@ -534,6 +534,9 @@ class PtzAutoTracker:
         self.dispatcher.publish(f"{camera}/ptz_autotracker/active", "OFF", retain=False)
         self.autotracker_init[camera] = True
 
+        # clips that begin before their trigger need their buffers running now
+        self._clip_recorder(camera)
+
     def _write_config(self, camera):
         config_file = find_config_file()
 
@@ -1957,6 +1960,8 @@ class PtzAutoTracker:
             },
             "keep_recordings": follow.keep_recordings,
             "cooldown": follow.cooldown,
+            "pre_roll": follow.pre_roll,
+            "post_roll": follow.post_roll,
         }
 
     def _start_tracking_session(self, camera: str, obj: TrackedObject) -> None:

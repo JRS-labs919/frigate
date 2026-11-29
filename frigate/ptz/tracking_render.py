@@ -271,7 +271,12 @@ def enforce_min_run(choice: np.ndarray, min_length: int) -> np.ndarray:
     return result
 
 
-def plan_framing(track: Track, info: SourceInfo, settings: RenderSettings) -> Framing:
+def plan_framing(
+    track: Track,
+    info: SourceInfo,
+    settings: RenderSettings,
+    follow_from: float | None = None,
+) -> Framing:
     """Work out the crop of every frame of one stream.
 
     The crop is centered a little below the person's head and sized to hold
@@ -282,6 +287,11 @@ def plan_framing(track: Track, info: SourceInfo, settings: RenderSettings) -> Fr
     count = info.frames
     fps = info.fps
     found = track.found
+
+    if follow_from is not None:
+        # before tracking began the clip shows the whole view, even where the
+        # person can already be seen walking in
+        found = found & (info.start + np.arange(count) / fps >= follow_from)
 
     box_height = track.boxes[:, 3] - track.boxes[:, 1]
     box_center = (track.boxes[:, 0] + track.boxes[:, 2]) / 2
@@ -335,6 +345,38 @@ def plan_framing(track: Track, info: SourceInfo, settings: RenderSettings) -> Fr
     center_y = np.clip(center_y, height / 2, info.height - height / 2)
 
     return Framing(center_x, center_y, height, valid)
+
+
+def clip_window(
+    first_seen: float,
+    last_seen: float,
+    earliest: float,
+    latest: float,
+    trigger: float | None = None,
+    pre_roll: float = 0.0,
+    post_roll: float | None = None,
+) -> tuple[float, float]:
+    """When a follow clip begins and ends.
+
+    Args:
+        first_seen: When the crop starts to follow the person.
+        last_seen: When the person is last seen.
+        earliest: Start of the recordings.
+        latest: End of the recordings.
+        trigger: When tracking began.
+        pre_roll: Seconds shown before the trigger.
+        post_roll: Seconds shown after the person is last seen.
+
+    Returns:
+        The begin and end of the clip, inside the recordings.
+    """
+    begin = first_seen - LEAD_SECONDS
+
+    if trigger is not None and pre_roll > 0:
+        begin = min(begin, trigger - pre_roll)
+
+    end = last_seen + (TAIL_SECONDS if post_roll is None else post_roll)
+    return max(begin, earliest), min(end, latest)
 
 
 def crop_plane(
@@ -973,6 +1015,9 @@ def render(
     tracks: list[Track],
     settings: RenderSettings,
     ffmpeg_path: str,
+    trigger: float | None = None,
+    pre_roll: float = 0.0,
+    post_roll: float | None = None,
 ) -> dict:
     """Render the follow clip from analysed streams.
 
@@ -982,13 +1027,19 @@ def render(
         tracks: Where the person is in each stream.
         settings: Framing and encoding settings.
         ffmpeg_path: The ffmpeg binary.
+        trigger: When tracking began, on the recordings' clock. The crop only
+            follows the person from then on.
+        pre_roll: Seconds shown before the trigger, as the whole widest view.
+        post_roll: Seconds shown after the person is last seen, while the
+            crop opens up to the whole widest view again.
 
     Returns:
         A summary: whether a clip was written, its length and how much of it
         came from each stream.
     """
     framings = [
-        plan_framing(track, info, settings) for track, info in zip(tracks, sources)
+        plan_framing(track, info, settings, trigger)
+        for track, info in zip(tracks, sources)
     ]
     seen: list[float] = []
 
@@ -1003,8 +1054,9 @@ def render(
 
     earliest = min(info.start for info in sources)
     latest = max(info.frame_time(info.frames - 1) for info in sources)
-    begin = max(min(seen) - LEAD_SECONDS, earliest)
-    end = min(max(seen) + TAIL_SECONDS, latest)
+    begin, end = clip_window(
+        min(seen), max(seen), earliest, latest, trigger, pre_roll, post_roll
+    )
     fps = sources[0].fps
     count = int((end - begin) * fps)
 
@@ -1199,7 +1251,16 @@ def run_job(job: dict) -> dict:
         )
 
     analysed = time.monotonic()
-    summary = render(job["output"], sources, tracks, settings, ffmpeg_path)
+    summary = render(
+        job["output"],
+        sources,
+        tracks,
+        settings,
+        ffmpeg_path,
+        trigger=job.get("trigger") if job.get("pre_roll") else None,
+        pre_roll=float(job.get("pre_roll") or 0),
+        post_roll=job.get("post_roll"),
+    )
     summary["seconds"] = {
         "analysis": round(analysed - started, 1),
         "render": round(time.monotonic() - analysed, 1),

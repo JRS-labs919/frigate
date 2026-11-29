@@ -100,6 +100,20 @@ class FollowClipConfig(FrigateBaseModel):
         title="Part of the person to frame",
         description="Fraction of the person's height, measured from the top, that a follow clip frames. 0.45 frames the head and chest.",
     )
+    pre_roll: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=30.0,
+        title="Seconds before the trigger",
+        description="Seconds of video a follow clip shows before tracking began, as the whole wide view. With any, the camera's streams are buffered in memory all the time so the clip can reach back.",
+    )
+    post_roll: float = Field(
+        default=1.5,
+        ge=0.0,
+        le=30.0,
+        title="Seconds after the object is gone",
+        description="Seconds a follow clip runs on after the tracked object is last seen, while the frame opens up to the whole wide view. The camera stays where it is for the autotracking timeout, so keep this below it.",
+    )
     cooldown: float = Field(
         default=5.0,
         ge=0.0,

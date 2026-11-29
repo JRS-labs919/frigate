@@ -26,7 +26,9 @@ from frigate.ptz.autotrack import (
 )
 from frigate.ptz.reolink import ReolinkApi
 from frigate.ptz.tracking_clips import (
+    StreamBuffer,
     TrackingClipRecorder,
+    buffer_command,
     clip_command,
     clip_file_name,
     list_clips,
@@ -772,6 +774,161 @@ class TestFollowClipRecorder(unittest.TestCase):
 
             with open(final.replace(".mp4", ".json")) as details:
                 self.assertFalse(json.load(details)["follow"])
+
+
+class TestStreamBuffer(unittest.TestCase):
+    """A clip can begin before its trigger because the streams are buffered."""
+
+    def _buffer(self, root: str, stamps: list[int]) -> StreamBuffer:
+        buffer = StreamBuffer("ffmpeg", "ffprobe", ZOOM, "rtsp://x/zoom", True, root)
+
+        for stamp in stamps:
+            with open(os.path.join(root, f"{ZOOM}_{stamp}.mkv"), "wb") as segment:
+                segment.write(b"x")
+
+        # another camera's recordings and stray files are not this buffer's
+        with open(os.path.join(root, f"{WIDE}_1000.mkv"), "wb") as segment:
+            segment.write(b"x")
+
+        return buffer
+
+    def test_command_writes_short_recordings_named_by_the_clock(self) -> None:
+        command = buffer_command("ffmpeg", "rtsp://x/zoom", "/buf/zoom_%s.mkv", True)
+        self.assertEqual(command[command.index("-f") + 1], "segment")
+        self.assertEqual(command[command.index("-strftime") + 1], "1")
+        self.assertIn("-copyts", command)
+        self.assertIn("-use_wallclock_as_timestamps", command)
+        self.assertEqual(command[-1], "/buf/zoom_%s.mkv")
+
+    def test_only_the_last_seconds_are_kept_until_a_session_holds_more(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            buffer = self._buffer(root, list(range(1000, 1100, 2)))
+            buffer.prune(1100.0)
+            kept = [began for began, _ in buffer.segments()]
+            # twenty seconds, and a little more for recordings that began earlier
+            self.assertEqual(kept[0], 1074)
+            self.assertEqual(kept[-1], 1098)
+
+        with tempfile.TemporaryDirectory() as root:
+            buffer = self._buffer(root, list(range(1000, 1100, 2)))
+            buffer.hold(1040.0)
+            buffer.prune(1100.0)
+            self.assertEqual(buffer.segments()[0][0], 1034)
+
+    def test_collect_joins_the_recordings_that_cover_the_period(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            buffer = self._buffer(root, list(range(1000, 1040, 2)))
+            commands: list[list[str]] = []
+            listed: list[str] = []
+
+            def run(command: list[str], **_: object) -> MagicMock:
+                commands.append(command)
+
+                if "concat" in command:
+                    with open(command[command.index("-i") + 1]) as list_file:
+                        listed.extend(list_file.read().split())
+
+                    with open(command[-1], "wb") as joined:
+                        joined.write(b"joined")
+
+                    return MagicMock(returncode=0)
+
+                return MagicMock(returncode=0, stdout="1795990000.5\n")
+
+            output = os.path.join(root, "session.part")
+
+            with patch("frigate.ptz.tracking_clips.sp.run", side_effect=run):
+                self.assertTrue(buffer.collect(1011.0, 1021.0, output))
+
+            names = [os.path.basename(path) for path in listed if path != "file"]
+            # from the recording that holds second 1011 to the one that holds 1021
+            self.assertEqual(
+                [name.strip("'") for name in names],
+                [f"{ZOOM}_{stamp}.mkv" for stamp in range(1010, 1022, 2)],
+            )
+            join = commands[-1]
+            # the joined recording gets the time of day back
+            self.assertEqual(join[join.index("-output_ts_offset") + 1], "1795990000.5")
+            self.assertFalse(os.path.exists(f"{output}.list"))
+
+    def test_nothing_to_collect(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            buffer = self._buffer(root, [])
+
+            with patch("frigate.ptz.tracking_clips.BUFFER_CLOSE_TIMEOUT_SECONDS", 0.0):
+                self.assertFalse(buffer.collect(1011.0, 1021.0, f"{root}/a.part"))
+
+
+class TestBufferedSession(unittest.TestCase):
+    def test_session_is_cut_from_the_buffers_with_the_seconds_before_it(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            with patch("frigate.ptz.tracking_clips.StreamBuffer") as buffer_class:
+                zoom_buffer, wide_buffer = MagicMock(), MagicMock()
+                zoom_buffer.camera, wide_buffer.camera = ZOOM, WIDE
+                buffer_class.side_effect = [zoom_buffer, wide_buffer]
+                recorder = TrackingClipRecorder(
+                    "ffmpeg",
+                    "rtsp://x/zoom",
+                    ZOOM,
+                    2,
+                    180,
+                    True,
+                    root,
+                    follow={**FOLLOW, "pre_roll": 5.0, "post_roll": 5.0},
+                    wide_source=(WIDE, "rtsp://x/wide"),
+                )
+
+            # both streams are buffered from the start, sound from the clip camera
+            self.assertEqual(buffer_class.call_count, 2)
+            zoom_buffer.start.assert_called_once()
+            self.assertEqual(
+                buffer_class.call_args_list[1].args[2:5], (WIDE, "rtsp://x/wide", False)
+            )
+
+            self.assertFalse(recorder.recording)
+            recorder.start()
+            self.assertTrue(recorder.recording)
+            started = recorder.started
+            assert started is not None
+            # the buffers keep everything from a little before the pre-roll
+            held = zoom_buffer.hold.call_args.args[0]
+            self.assertLess(held, started.timestamp() - 5.0)
+            self.assertGreater(held, started.timestamp() - 20.0)
+
+            def collect(begin: float, end: float, output: str) -> bool:
+                with open(output, "wb") as recording:
+                    recording.write(b"x" * 60_000)
+
+                return True
+
+            zoom_buffer.collect.side_effect = collect
+            wide_buffer.collect.side_effect = collect
+            jobs: list[dict] = []
+
+            def run(command: list[str], **_: object) -> MagicMock:
+                if "frigate.ptz.tracking_render" in command:
+                    with open(command[-1]) as job_file:
+                        jobs.append(json.load(job_file))
+
+                    return MagicMock(returncode=0, stdout='{"success": true}')
+
+                return MagicMock(returncode=1, stdout="")
+
+            ended = started.timestamp() + 30.0
+
+            with patch("frigate.ptz.tracking_clips.sp.run", side_effect=run):
+                recorder.started = None
+                recorder._finish_buffered(started, ended, "Jake", [])
+
+            begin, end, _ = zoom_buffer.collect.call_args.args
+            self.assertAlmostEqual(begin, started.timestamp() - 6.0)
+            self.assertAlmostEqual(end, ended)
+            # no session is running any more, so the buffers let go
+            self.assertIsNone(zoom_buffer.hold.call_args.args[0])
+            self.assertEqual(jobs[0]["trigger"], started.timestamp())
+            self.assertEqual(jobs[0]["pre_roll"], 5.0)
+            self.assertEqual(jobs[0]["post_roll"], 5.0)
+            self.assertEqual(len(jobs[0]["sources"]), 2)
 
 
 class TestClipListing(unittest.TestCase):

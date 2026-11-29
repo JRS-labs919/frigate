@@ -11,7 +11,7 @@ import sys
 import threading
 import time
 
-from frigate.const import TRACKING_CLIPS_DIR
+from frigate.const import CACHE_DIR, TRACKING_CLIPS_DIR
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +117,275 @@ def recording_command(
         "matroska",
         output,
     ]
+
+
+# A stream buffer keeps the last seconds of a stream in memory backed
+# storage, as recordings of one keyframe interval each, so that a clip can
+# begin before the event that triggers it.
+BUFFER_DIR = os.path.join(CACHE_DIR, "tracking_buffer")
+BUFFER_SEGMENT_SECONDS = 2
+# seconds kept while nothing is being tracked
+BUFFER_IDLE_SECONDS = 20
+# longest wait for the buffer to finish writing the end of a session
+BUFFER_CLOSE_TIMEOUT_SECONDS = 8.0
+
+
+def buffer_command(
+    ffmpeg_path: str, source: str, pattern: str, audio: bool
+) -> list[str]:
+    """Build the ffmpeg command that keeps a stream as short recordings.
+
+    Every recording is named after the second it began in and keeps the time
+    of day of its frames, like the recordings of recording_command.
+    """
+    command = [
+        ffmpeg_path,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-use_wallclock_as_timestamps",
+        "1",
+        "-rtsp_transport",
+        "tcp",
+        "-i",
+        source,
+        "-map",
+        "0:v:0",
+    ]
+
+    if audio:
+        command += ["-map", "0:a:0?", "-c:a", "copy"]
+
+    return command + [
+        "-c:v",
+        "copy",
+        "-bsf:v",
+        FIRST_FRAME_TIME_FIX,
+        "-copyts",
+        "-f",
+        "segment",
+        "-segment_time",
+        str(BUFFER_SEGMENT_SECONDS),
+        "-segment_format",
+        "matroska",
+        "-reset_timestamps",
+        "0",
+        "-strftime",
+        "1",
+        pattern,
+    ]
+
+
+class StreamBuffer:
+    """Keep the last seconds of a camera stream, ready to be cut into a clip."""
+
+    def __init__(
+        self,
+        ffmpeg_path: str,
+        ffprobe_path: str,
+        camera: str,
+        source: str,
+        audio: bool,
+        directory: str = BUFFER_DIR,
+    ) -> None:
+        self.ffmpeg_path = ffmpeg_path
+        self.ffprobe_path = ffprobe_path
+        self.camera = camera
+        self.source = source
+        self.audio = audio
+        self.directory = directory
+        self.process: sp.Popen | None = None
+        self.thread: threading.Thread | None = None
+        self.stopped = threading.Event()
+        # recordings that began at or after this time are kept
+        self.hold_since: float | None = None
+
+    def start(self) -> None:
+        """Begin buffering, and keep it running if ffmpeg stops."""
+        if self.thread is not None:
+            return
+
+        os.makedirs(self.directory, exist_ok=True)
+
+        # recordings left by an earlier run are of no use
+        for _, path in self.segments():
+            self._remove(path)
+
+        self.thread = threading.Thread(
+            target=self._run, daemon=True, name=f"tracking_buffer:{self.camera}"
+        )
+        self.thread.start()
+
+    def stop(self) -> None:
+        self.stopped.set()
+
+        if self.process is not None and self.process.poll() is None:
+            self.process.terminate()
+
+    def hold(self, since: float | None) -> None:
+        """Keep everything from a time on, or go back to the last seconds."""
+        self.hold_since = since
+
+    @staticmethod
+    def _remove(path: str) -> None:
+        try:
+            os.remove(path)
+        except OSError:
+            logger.debug(f"Could not remove {path}")
+
+    def segments(self) -> list[tuple[int, str]]:
+        """The buffered recordings as (second they began in, path), oldest first."""
+        prefix = f"{self.camera}_"
+        found = []
+
+        try:
+            names = os.listdir(self.directory)
+        except OSError:
+            return []
+
+        for name in names:
+            stamp = name[len(prefix) : -len(".mkv")]
+
+            if name.startswith(prefix) and name.endswith(".mkv") and stamp.isdigit():
+                found.append((int(stamp), os.path.join(self.directory, name)))
+
+        return sorted(found)
+
+    def prune(self, now: float) -> None:
+        """Delete recordings that are no longer needed."""
+        keep_from = now - BUFFER_IDLE_SECONDS
+
+        if self.hold_since is not None:
+            keep_from = min(keep_from, self.hold_since)
+
+        # a recording is named after its first second and runs on from there
+        for began, path in self.segments():
+            if began < keep_from - 3 * BUFFER_SEGMENT_SECONDS:
+                self._remove(path)
+
+    def _run(self) -> None:
+        pattern = os.path.join(self.directory, f"{self.camera}_%s.mkv")
+        failures = 0
+
+        while not self.stopped.is_set():
+            if self.process is None or self.process.poll() is not None:
+                if self.process is not None:
+                    failures += 1
+
+                    if failures in (1, 30):
+                        logger.warning(
+                            f"The tracking clip buffer of {self.camera} stopped, "
+                            "starting it again"
+                        )
+
+                try:
+                    self.process = sp.Popen(
+                        buffer_command(
+                            self.ffmpeg_path, self.source, pattern, self.audio
+                        ),
+                        stdin=sp.DEVNULL,
+                        stdout=sp.DEVNULL,
+                        stderr=sp.DEVNULL,
+                    )
+                except OSError:
+                    logger.exception("Failed to start the tracking clip buffer")
+
+            try:
+                self.prune(time.time())
+            except OSError:
+                logger.exception("Failed to prune the tracking clip buffer")
+
+            self.stopped.wait(2 if failures else 1)
+
+    def collect(self, begin: float, end: float, output: str) -> bool:
+        """Join the buffered recordings that cover a period into one file.
+
+        Args:
+            begin: Start of the period, in seconds since the epoch.
+            end: End of the period.
+            output: The recording to write, with the time of day in its frames.
+
+        Returns:
+            Whether a recording was written.
+        """
+        deadline = time.monotonic() + BUFFER_CLOSE_TIMEOUT_SECONDS
+
+        # the recording that holds the end is complete once a later one exists
+        while time.monotonic() < deadline:
+            segments = self.segments()
+
+            if segments and segments[-1][0] > end:
+                break
+
+            time.sleep(0.25)
+
+        # the newest recording is still being written
+        closed = self.segments()[:-1]
+        before = [segment for segment in closed if segment[0] <= begin]
+        first = before[-1][0] if before else begin
+        chosen = [path for began, path in closed if first <= began <= end]
+
+        if not chosen:
+            return False
+
+        list_path = f"{output}.list"
+
+        with open(list_path, "w") as list_file:
+            list_file.writelines(f"file '{path}'\n" for path in chosen)
+
+        try:
+            started = sp.run(
+                [
+                    self.ffprobe_path,
+                    "-v",
+                    "error",
+                    "-show_entries",
+                    "format=start_time",
+                    "-of",
+                    "csv=p=0",
+                    chosen[0],
+                ],
+                capture_output=True,
+                text=True,
+                timeout=FINALIZE_TIMEOUT_SECONDS,
+            ).stdout.strip()
+            # joining restarts the frame times at zero; put the time of day back
+            result = sp.run(
+                [
+                    self.ffmpeg_path,
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    "-f",
+                    "concat",
+                    "-safe",
+                    "0",
+                    "-i",
+                    list_path,
+                    "-map",
+                    "0:v:0",
+                    "-map",
+                    "0:a:0?",
+                    "-c",
+                    "copy",
+                    "-output_ts_offset",
+                    str(float(started)),
+                    "-f",
+                    "matroska",
+                    output,
+                ],
+                capture_output=True,
+                timeout=FINALIZE_TIMEOUT_SECONDS,
+            )
+        except (OSError, ValueError, sp.TimeoutExpired):
+            logger.exception("Failed to join the buffered tracking clip recordings")
+            return False
+        finally:
+            self._remove(list_path)
+
+        return result.returncode == 0 and os.path.exists(output)
 
 
 def clip_file_name(started: datetime.datetime, camera: str, subject: str) -> str:
@@ -257,10 +526,38 @@ class TrackingClipRecorder:
         self.processes: list[sp.Popen] = []
         self.started: datetime.datetime | None = None
         self.partial_paths: list[str] = []
+        # seconds of video kept from before a session starts; with any, the
+        # streams are buffered all the time instead of recorded per session
+        self.pre_roll = float(follow.get("pre_roll", 0)) if follow else 0.0
+        self.buffers: list[StreamBuffer] = []
+
+        if self.pre_roll > 0:
+            streams = [(source_camera, source, audio)]
+
+            if self.wide_source is not None:
+                streams.append((self.wide_source[0], self.wide_source[1], False))
+
+            for camera, stream, with_audio in streams:
+                buffer = StreamBuffer(
+                    ffmpeg_path, ffprobe_path, camera, stream, with_audio
+                )
+                buffer.start()
+                self.buffers.append(buffer)
 
     @property
     def recording(self) -> bool:
-        return bool(self.processes)
+        return bool(self.processes) or (bool(self.buffers) and self.started is not None)
+
+    def _hold_buffers(self) -> None:
+        """Keep the buffered video of the running session, if there is one."""
+        since = (
+            self.started.timestamp() - self.pre_roll - 4 * BUFFER_SEGMENT_SECONDS
+            if self.started is not None
+            else None
+        )
+
+        for buffer in self.buffers:
+            buffer.hold(since)
 
     def _launch(self, source: str, partial: str, audio: bool) -> sp.Popen | None:
         build = recording_command if self.follow is not None else clip_command
@@ -278,6 +575,15 @@ class TrackingClipRecorder:
 
     def start(self) -> None:
         """Start a clip, unless one is already being recorded."""
+        if self.buffers:
+            if self.started is None:
+                self._remove_old()
+                self.started = datetime.datetime.now()
+                self._hold_buffers()
+                logger.info(f"Recording a tracking clip from {self.source_camera}")
+
+            return
+
         if self.processes:
             if self.processes[0].poll() is None:
                 return
@@ -285,15 +591,7 @@ class TrackingClipRecorder:
             # the last clip ran to its maximum length without being closed
             self.stop("object")
 
-        try:
-            removed = remove_old_clips(self.root, self.retain_days)
-        except OSError:
-            logger.exception("Failed to remove old tracking clips")
-            removed = 0
-
-        if removed:
-            logger.info(f"Removed {removed} tracking clips past their retention")
-
+        self._remove_old()
         self.started = datetime.datetime.now()
         day_dir = os.path.join(self.root, self.started.strftime("%Y-%m-%d"))
         os.makedirs(day_dir, exist_ok=True)
@@ -318,6 +616,16 @@ class TrackingClipRecorder:
 
         logger.info(f"Recording a tracking clip from {self.source_camera}")
 
+    def _remove_old(self) -> None:
+        try:
+            removed = remove_old_clips(self.root, self.retain_days)
+        except OSError:
+            logger.exception("Failed to remove old tracking clips")
+            removed = 0
+
+        if removed:
+            logger.info(f"Removed {removed} tracking clips past their retention")
+
     def stop(self, subject: str, path: list[tuple[float, ...]] | None = None) -> None:
         """Finish the clip in the background and name it after the subject.
 
@@ -328,6 +636,20 @@ class TrackingClipRecorder:
                 the box as fractions of the frame. Tells the follow clip
                 renderer where to look.
         """
+        if self.buffers:
+            if self.started is None:
+                return
+
+            started = self.started
+            self.started = None
+            threading.Thread(
+                target=self._finish_buffered,
+                args=(started, time.time(), subject, path or []),
+                daemon=True,
+                name="tracking_clip_finish",
+            ).start()
+            return
+
         if not self.processes or self.started is None:
             return
 
@@ -363,6 +685,33 @@ class TrackingClipRecorder:
             except sp.TimeoutExpired:
                 process.kill()
 
+    def _finish_buffered(
+        self,
+        started: datetime.datetime,
+        ended: float,
+        subject: str,
+        path: list[tuple[float, ...]] | None = None,
+    ) -> None:
+        """Cut the session, with the seconds before it, out of the buffers."""
+        begin = started.timestamp() - self.pre_roll - 1
+        end = min(ended, started.timestamp() + self.max_seconds)
+        day_dir = os.path.join(self.root, started.strftime("%Y-%m-%d"))
+        os.makedirs(day_dir, exist_ok=True)
+        stamp = started.strftime("%H-%M-%S")
+        partials = []
+
+        for buffer in self.buffers:
+            partial = os.path.join(day_dir, f".{stamp}_{buffer.camera}.part")
+
+            if not buffer.collect(begin, end, partial):
+                logger.warning(f"No buffered video of {buffer.camera} for the clip")
+
+            partials.append(partial)
+
+        # a new session may have begun meanwhile; keep its video, not this one's
+        self._hold_buffers()
+        self._finalize(started, partials, subject, path)
+
     def _finish(
         self,
         processes: list[sp.Popen],
@@ -374,6 +723,16 @@ class TrackingClipRecorder:
         for process in processes:
             self._close(process)
 
+        self._finalize(started, partials, subject, path)
+
+    def _finalize(
+        self,
+        started: datetime.datetime,
+        partials: list[str],
+        subject: str,
+        path: list[tuple[float, ...]] | None = None,
+    ) -> None:
+        """Turn the session's recordings into the finished clip."""
         partial = partials[0]
         extras = [path for path in partials[1:] if os.path.exists(path)]
 
@@ -396,7 +755,10 @@ class TrackingClipRecorder:
         tracked = extras[0] if extras else partial
         has_path = bool(path) and (bool(extras) or self.wide_source is None)
         summary = self._render_follow(
-            [partial, *extras], final, {tracked: path} if has_path else {}
+            [partial, *extras],
+            final,
+            {tracked: path} if has_path else {},
+            started.timestamp(),
         )
 
         keep = self.follow is not None and bool(self.follow.get("keep_recordings"))
@@ -434,6 +796,7 @@ class TrackingClipRecorder:
         recordings: list[str],
         final: str,
         paths: dict[str, list[tuple[float, ...]] | None] | None = None,
+        trigger: float | None = None,
     ) -> dict | None:
         """Cut the follow clip from the session's recordings.
 
@@ -454,6 +817,10 @@ class TrackingClipRecorder:
             "face_model": self.follow.get("face_model"),
             "lens_ratio": self.follow.get("lens_ratio"),
             "paths": paths or {},
+            # when tracking began; the clip shows the whole view before it
+            "trigger": trigger,
+            "pre_roll": self.follow.get("pre_roll", 0),
+            "post_roll": self.follow.get("post_roll"),
             "settings": self.follow.get("settings", {}),
         }
 

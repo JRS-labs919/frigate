@@ -13,6 +13,7 @@ from frigate.ptz.tracking_render import (
     Track,
     box_overlap,
     choose_sources,
+    clip_window,
     crop_plane,
     dejitter_start,
     enforce_min_run,
@@ -126,6 +127,34 @@ class TestFraming(unittest.TestCase):
         self.assertFalse(framing.valid[-1])
         # no jump: the crop grows a little every frame
         self.assertLess(np.abs(np.diff(framing.height)).max(), 60.0)
+
+    def test_whole_view_is_shown_before_tracking_begins(self) -> None:
+        frames = 300
+        # the person is in view from the first frame on
+        track = _track(frames, (900.0, 300.0, 1000.0, 900.0))
+        info = _info(frames, start=1000.0)
+        # tracking began five seconds into the recording
+        framing = plan_framing(track, info, RenderSettings(), follow_from=1005.0)
+        self.assertAlmostEqual(framing.height[40], 1080.0, delta=1)
+        self.assertAlmostEqual(framing.center_x[40], 960.0, delta=1)
+        self.assertFalse(framing.valid[40])
+        # then the crop closes in on them, without a jump
+        self.assertLess(framing.height[150], 700.0)
+        self.assertTrue(framing.valid[150])
+        self.assertLess(np.abs(np.diff(framing.height)).max(), 60.0)
+
+    def test_clip_runs_from_before_the_trigger_to_after_the_person_is_gone(
+        self,
+    ) -> None:
+        # recordings from 100 to 160; tracking began at 106, person seen 106.4-140
+        window = clip_window(106.4, 140.0, 100.0, 160.0, 106.0, 5.0, 5.0)
+        self.assertEqual(window, (101.0, 145.0))
+        # the recordings set the limits
+        self.assertEqual(
+            clip_window(106.4, 158.0, 103.0, 160.0, 106.0, 5.0, 5.0), (103.0, 160.0)
+        )
+        # without padding the clip hugs the person
+        self.assertEqual(clip_window(106.4, 140.0, 100.0, 160.0), (105.4, 141.5))
 
     def test_crop_stays_inside_the_picture(self) -> None:
         track = _track(100, (0.0, 0.0, 120.0, 700.0))
