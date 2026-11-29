@@ -165,6 +165,27 @@ class TestFollower(unittest.TestCase):
         # only once
         self.assertIsNone(follower.check(101.8))
 
+    def test_camera_does_not_turn_back_to_a_person_walking_to_the_center(
+        self,
+    ) -> None:
+        follower = PanFollower(LEVELS, FollowerSettings())
+
+        # a person a little left of center, walking right at 0.2 per second,
+        # seen by a camera that stands still
+        for step in range(10):
+            when = 100.0 + step * 0.2
+            error = -0.25 + 0.2 * step * 0.2
+
+            if step < 3:
+                # too few positions to know their speed yet
+                follower.observe(when, error, when + 0.3)
+            else:
+                # they are coming to the center on their own, so the camera
+                # never turns left toward where they were
+                velocity = follower.report(when, error, when + 0.3)
+                self.assertFalse(velocity is not None and velocity < 0)
+                self.assertAlmostEqual(follower.object_rate, 0.2, delta=0.03)
+
     def test_velocity_is_signed_like_the_error(self) -> None:
         follower = PanFollower(LEVELS, FollowerSettings())
         self.assertLess(follower.report(100.0, -0.8, 100.6), 0)
@@ -186,6 +207,7 @@ class TestFollowIntegration(unittest.TestCase):
         tracker.followers = {}
         tracker.follow_locks = {}
         tracker.follow_hold = {}
+        tracker.follow_tilt_ready = {}
         tracker.follow_watchdogs = {"wide": MagicMock()}
         tracker.onvif.pan_continuously = MagicMock(return_value="pan")
         tracker.onvif.tilt_step = MagicMock(return_value="tilt")
@@ -220,9 +242,22 @@ class TestFollowIntegration(unittest.TestCase):
             self.assertGreater(tracker.onvif.tilt_step.call_args.args[1], 0)
             tracker.onvif.pan_continuously.assert_not_called()
 
-            # frames from before the step do not start a pan
+            # while the step runs the pan waits, but the person is still watched
             tracker._follow("wide", person((1700, 480, 1800, 1000)))
             tracker.onvif.pan_continuously.assert_not_called()
+            self.assertEqual(len(tracker.followers["wide"].positions), 2)
+
+        with (
+            patch("frigate.ptz.autotrack.asyncio.run_coroutine_threadsafe"),
+            patch("frigate.ptz.autotrack.time.time", return_value=1003.0),
+        ):
+            # after the step the pan starts, and a frame from before the
+            # step ended does not trigger a second tilt
+            late = person((1700, 0, 1800, 400))
+            late.obj_data["frame_time"] = 1002.4
+            tracker._follow("wide", late)
+            tracker.onvif.pan_continuously.assert_called_once_with("wide", 0.35)
+            tracker.onvif.tilt_step.assert_called_once()
 
     def test_ending_the_object_stops_the_pan(self) -> None:
         tracker, person = self._tracker()

@@ -20,6 +20,10 @@ is the distance from the center of the frame to its edge.
 from collections import deque
 from dataclasses import dataclass
 
+# an object wanted slower than this share of the camera's slowest speed gets
+# short timed moves instead of a continuous pan
+SLOWEST_SHARE = 0.6
+
 
 @dataclass(frozen=True)
 class SpeedLevel:
@@ -144,6 +148,25 @@ class PanFollower:
         self.commands.append((now, rate))
         self.rate = rate
 
+    def observe(self, frame_time: float, error: float, now: float) -> float:
+        """Take a new position of the object without choosing a speed.
+
+        Used while something else has the camera, such as a tilt step, so the
+        object's path is still known when the pan resumes.
+
+        Returns:
+            The time the camera saw the object.
+        """
+        seen = frame_time - self.settings.frame_delay
+        self.last_report = now
+
+        # a gap means the object was lost; old positions say nothing about now
+        if self.positions and seen - self.positions[-1][0] > 2.0:
+            self.positions.clear()
+
+        self.positions.append((seen, error + self.camera_angle(seen)))
+        return seen
+
     def report(self, frame_time: float, error: float, now: float) -> float | None:
         """Take a new position of the object and choose the pan speed.
 
@@ -158,14 +181,7 @@ class PanFollower:
             the camera should carry on as it is.
         """
         settings = self.settings
-        seen = frame_time - settings.frame_delay
-        self.last_report = now
-
-        # a gap means the object was lost; old positions say nothing about now
-        if self.positions and seen - self.positions[-1][0] > 2.0:
-            self.positions.clear()
-
-        self.positions.append((seen, error + self.camera_angle(seen)))
+        seen = self.observe(frame_time, error, now)
         self.object_rate, position = self._estimate_object()
 
         # where the object will be, relative to the camera, at the moment a
@@ -179,28 +195,31 @@ class PanFollower:
         slowest = self.levels[0].rate
         self.stop_at = None
 
-        if abs(gap) <= settings.deadband and abs(self.object_rate) < 0.4 * slowest:
+        # match the object's speed and close the gap over the horizon
+        wanted = self.object_rate + gap / settings.horizon
+
+        if abs(wanted) >= SLOWEST_SHARE * slowest:
+            level = min(self.levels, key=lambda lv: abs(lv.rate - abs(wanted)))
+            best = level.rate if wanted > 0 else -level.rate
+
+            if (
+                self.rate * wanted > 0
+                and abs(self.rate - wanted) <= abs(best - wanted) + settings.hysteresis
+            ):
+                best = self.rate
+        elif abs(gap) <= settings.deadband or (
+            gap * self.object_rate < 0 and abs(gap) < abs(self.object_rate) * 1.5
+        ):
+            # Close enough, or the camera is ahead of an object that reaches
+            # the center on its own within moments: wait. Turning back toward
+            # an approaching object only makes the camera jerk.
             best = 0.0
         else:
-            # match the object's speed and close the gap over the horizon
-            wanted = self.object_rate + gap / settings.horizon
-
-            if abs(wanted) < slowest:
-                # too slow for the camera: close the gap at its slowest speed
-                # and stop on a timer, without waiting for the next frame
-                best = slowest if gap > 0 else -slowest
-                closing = slowest - self.object_rate * (1 if gap > 0 else -1)
-                self.stop_at = now + max(abs(gap) / max(closing, 0.05), 0.1)
-            else:
-                level = min(self.levels, key=lambda lv: abs(lv.rate - abs(wanted)))
-                best = level.rate if wanted > 0 else -level.rate
-
-                if (
-                    self.rate * wanted > 0
-                    and abs(self.rate - wanted)
-                    <= abs(best - wanted) + settings.hysteresis
-                ):
-                    best = self.rate
+            # too slow for the camera: close the gap at its slowest speed and
+            # stop on a timer, without waiting for the next frame
+            best = slowest if gap > 0 else -slowest
+            closing = slowest - abs(self.object_rate)
+            self.stop_at = now + max(abs(gap) / max(closing, 0.05), 0.15)
 
         if best == self.rate:
             return None

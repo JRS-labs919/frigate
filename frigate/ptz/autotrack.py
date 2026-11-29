@@ -368,6 +368,7 @@ class PtzAutoTracker:
         self.followers: dict[str, PanFollower] = {}
         self.follow_locks: dict[str, threading.Lock] = {}
         self.follow_hold: dict[str, float] = {}
+        self.follow_tilt_ready: dict[str, float] = {}
         self.follow_watchdogs: dict[str, Any] = {}
         # where the tracked object was during the session, for the follow clip
         self.session_path: dict[str, list[tuple[float, ...]]] = {}
@@ -1743,27 +1744,49 @@ class PtzAutoTracker:
         pan_error, tilt_error = self._aim_error(camera, obj.obj_data["box"])
         now = time.time()
 
+        frame_time = obj.obj_data["frame_time"]
+        tilt_step = tilt_error * 0.8
+
         with self.follow_locks[camera]:
             if new:
                 follower.reset()
 
             if now < self.follow_hold.get(camera, 0.0):
                 # a tilt step is running; the pan resumes after it
+                follower.observe(frame_time, pan_error, now)
                 return
 
-            velocity = follower.report(obj.obj_data["frame_time"], pan_error, now)
-            rate = follower.rate
-            tilt_due = abs(tilt_error) > continuous.tilt_tolerance and (
-                rate == 0 or abs(tilt_error) > 2 * continuous.tilt_tolerance
+            # the camera cannot pan and tilt at once, and a head near the top
+            # or bottom of the frame is out of the zoom lens's view, so a
+            # tilt step goes first and the pan pauses for it
+            tilt_due = abs(
+                tilt_error
+            ) > continuous.tilt_tolerance and now >= self.follow_tilt_ready.get(
+                camera, 0.0
             )
 
             if tilt_due:
-                # the camera cannot pan and tilt at once: pause the pan, and
-                # wait for frames taken after the step before judging again
-                follower.halt(now)
-                self.follow_hold[camera] = (
-                    now + continuous.frame_delay + continuous.command_delay + 1.0
+                emulated = self.config.cameras[camera].onvif.emulated_relative_move
+                fast = emulated.fast
+                tilt_rate = (
+                    fast.tilt_rate
+                    if fast is not None and abs(tilt_step) >= fast.min_distance
+                    else emulated.tilt_rate
                 )
+                # the step itself, its commands and the camera coming to rest
+                busy = abs(tilt_step) / tilt_rate + 0.3
+                follower.observe(frame_time, pan_error, now)
+                follower.halt(now)
+                velocity = None
+                self.follow_hold[camera] = now + busy
+                # frames taken before the step ended still show the old tilt
+                self.follow_tilt_ready[camera] = (
+                    now + busy + continuous.frame_delay + 0.8
+                )
+            else:
+                velocity = follower.report(frame_time, pan_error, now)
+
+            rate = follower.rate
 
         logger.debug(
             f"{camera}: Follow pan error {pan_error:.2f}, tilt error {tilt_error:.2f}, "
@@ -1771,9 +1794,9 @@ class PtzAutoTracker:
         )
 
         if tilt_due:
-            logger.debug(f"{camera}: Follow tilt step {tilt_error:.2f}")
+            logger.debug(f"{camera}: Follow tilt step {tilt_step:.2f}")
             asyncio.run_coroutine_threadsafe(
-                self.onvif.tilt_step(camera, tilt_error * 0.8), self.onvif.loop
+                self.onvif.tilt_step(camera, tilt_step), self.onvif.loop
             )
         elif velocity is not None:
             asyncio.run_coroutine_threadsafe(

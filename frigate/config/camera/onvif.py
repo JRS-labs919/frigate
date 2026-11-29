@@ -62,7 +62,7 @@ class ContinuousTrackingConfig(FrigateBaseModel):
         description="The camera stays still while the object is expected within this distance of the frame center, where 1.0 is the distance from the center to the frame edge.",
     )
     tilt_tolerance: float = Field(
-        default=0.25,
+        default=0.2,
         gt=0.0,
         le=1.0,
         title="Tilt tolerance",
