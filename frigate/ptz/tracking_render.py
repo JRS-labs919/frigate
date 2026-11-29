@@ -52,6 +52,8 @@ MIN_RUN_SECONDS = 1.0
 # with a hint of where the person should be, the whole frame is still searched
 # this often, in case the hint is wrong
 HINTED_SEARCH_SECONDS = 2.0
+# recordings of one session start within seconds of each other
+MAX_START_SPREAD_SECONDS = 60.0
 
 # where the person is expected in a frame: a box, or None when out of view
 Hint = Callable[[float], tuple[float, float, float, float] | None]
@@ -1013,7 +1015,11 @@ def render(
         "mp4",
         temporary,
     ]
-    encoder = sp.Popen(command, stdin=sp.PIPE, stderr=sp.DEVNULL)
+    error_log = f"{output}.log"
+
+    with open(error_log, "wb") as errors:
+        encoder = sp.Popen(command, stdin=sp.PIPE, stderr=errors)
+
     assert encoder.stdin is not None
     half_width, half_height = settings.width // 2, settings.height // 2
     written = 0
@@ -1056,11 +1062,20 @@ def render(
         encoder.stdin.close()
         encoder.wait()
 
+    with open(error_log, errors="replace") as errors_file:
+        encoder_errors = errors_file.read().strip()[-300:]
+
+    os.remove(error_log)
+
     if encoder.returncode != 0 or written == 0 or not os.path.exists(temporary):
         if os.path.exists(temporary):
             os.remove(temporary)
 
-        return {"success": False, "reason": "the clip could not be encoded"}
+        return {
+            "success": False,
+            "reason": f"the clip could not be encoded ({written} of {count} "
+            f"frames written, encoder said: {encoder_errors or 'nothing'})",
+        }
 
     os.replace(temporary, output)
     used = choice[:written]
@@ -1093,6 +1108,16 @@ def run_job(job: dict) -> dict:
 
     if not sources:
         return {"success": False, "reason": "no recording to work from"}
+
+    starts = [info.start for info in sources]
+
+    if max(starts) - min(starts) > MAX_START_SPREAD_SECONDS:
+        # the recordings are not on one clock; they began together, so line
+        # them up by their first frames instead
+        logger.warning(f"Recordings start at unrelated times: {starts}")
+
+        for info in sources:
+            info.start = 0.0
 
     started = time.monotonic()
     lens_ratio = job.get("lens_ratio")

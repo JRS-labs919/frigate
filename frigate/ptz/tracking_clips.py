@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import subprocess as sp
 import sys
 import threading
@@ -361,21 +362,23 @@ class TrackingClipRecorder:
         )
         summary = self._render_follow([partial, *extras], final)
 
-        if summary is None:
-            if self._remux(partial, final):
-                os.remove(partial)
-            else:
-                # keep the recording as it is, it still plays
-                os.replace(partial, final)
+        keep = self.follow is not None and bool(self.follow.get("keep_recordings"))
+        remuxed = summary is not None or self._remux(partial, final)
 
-            self._remove(extras)
-        elif self.follow is not None and self.follow.get("keep_recordings"):
+        if not remuxed and not keep:
+            # keep the recording as it is, it still plays
+            os.replace(partial, final)
+        elif not remuxed:
+            shutil.copyfile(partial, final)
+
+        if keep:
             base = os.path.splitext(final)[0]
 
             for index, path in enumerate([partial, *extras]):
-                os.replace(path, f"{base}.{'wide' if index else 'zoom'}.mkv")
+                if os.path.exists(path):
+                    os.replace(path, f"{base}.{'wide' if index else 'zoom'}.mkv")
         else:
-            self._remove([partial, *extras])
+            self._remove([path for path in [partial, *extras] if os.path.exists(path)])
 
         self._write_details(final, started, subject, summary)
         self._write_thumbnail(final, summary)
@@ -478,7 +481,7 @@ class TrackingClipRecorder:
 
         return result.stdout.strip().splitlines()[0] if result.stdout.strip() else ""
 
-    def _remux(self, partial: str, final: str) -> bool:
+    def _remux(self, partial: str, final: str, with_audio: bool = True) -> bool:
         """Rewrite the recording as a regular mp4 that browsers can seek in.
 
         H.265 video is tagged hvc1, which Safari and some players require.
@@ -492,7 +495,8 @@ class TrackingClipRecorder:
             "-i",
             partial,
             "-map",
-            "0",
+            "0:v:0",
+            *(["-map", "0:a:0?"] if with_audio else []),
             "-c",
             "copy",
         ]
@@ -514,10 +518,25 @@ class TrackingClipRecorder:
             if os.path.exists(temporary):
                 os.remove(temporary)
 
+            if with_audio:
+                return self._remux(partial, final, with_audio=False)
+
             logger.warning(
                 "Tracking clip could not be rewritten, keeping it as recorded"
             )
             return False
+
+        try:
+            length = float(self._probe(temporary, "format=duration"))
+        except ValueError:
+            length = 0.0
+
+        if with_audio and length > self.max_seconds + 60:
+            # sound and picture are on different clocks; the picture alone
+            # still makes a clip that plays
+            logger.warning("Tracking clip has unusable sound, saving it without")
+            os.remove(temporary)
+            return self._remux(partial, final, with_audio=False)
 
         os.replace(temporary, final)
         return True
