@@ -36,6 +36,12 @@ import { LuClapperboard, LuDownload, LuTrash2 } from "react-icons/lu";
 import { toast } from "sonner";
 import useSWR from "swr";
 
+/** Clip length as minutes and seconds, for example 1:07. */
+function clockDuration(seconds: number) {
+  const total = Math.round(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
 function clipUrl(clip: TrackingClip, file = clip.file) {
   return `${baseUrl}api/tracking_clips/${clip.day}/${encodeURIComponent(file)}`;
 }
@@ -169,7 +175,7 @@ export default function TrackingClips() {
                 label={day}
                 meta={t("clipCount", { count: dayClips.length })}
               />
-              <ul className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6">
+              <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 3xl:grid-cols-5">
                 {dayClips.map((clip) => (
                   <li key={`${clip.day}/${clip.file}`}>
                     <ClipCard
@@ -325,18 +331,14 @@ function ClipCard({
           <span className="hud-lbar__text truncate">{subject}</span>
         </span>
       </span>
-      <span className="absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-2 bg-gradient-to-t from-black/80 to-transparent p-2 pt-6">
-        <span className="truncate font-mono text-xs capitalize text-white">
-          {camera}
-        </span>
-        <span className="shrink-0 font-mono text-xs text-white">
-          {time}
-          {clip.duration != null && (
-            <span className="ml-2 text-white/70">
-              {formatSecondsToDuration(Math.round(clip.duration))}
-            </span>
-          )}
-        </span>
+      <span className="absolute inset-x-0 bottom-0 z-10 flex items-end justify-between gap-3 bg-gradient-to-t from-black/80 to-transparent p-2 pt-6 font-mono text-xs text-white">
+        <span className="min-w-0 flex-1 truncate capitalize">{camera}</span>
+        <span className="shrink-0">{time}</span>
+        {clip.duration != null && (
+          <span className="shrink-0 text-white/70">
+            {clockDuration(clip.duration)}
+          </span>
+        )}
       </span>
     </button>
   );
@@ -368,6 +370,14 @@ function ClipPlayer({ clip }: { clip: TrackingClip }) {
       autoPlay
       playsInline
       onError={() => setFailed(true)}
+      // a browser without an H.265 decoder plays the audio over a black
+      // frame and reports no error, so check that a picture was decoded
+      onLoadedMetadata={(event) => {
+        if (event.currentTarget.videoWidth == 0) {
+          event.currentTarget.pause();
+          setFailed(true);
+        }
+      }}
     />
   );
 }
