@@ -1773,17 +1773,24 @@ class PtzAutoTracker:
             self.onvif.reolink_set_zoom(camera, target), self.onvif.loop
         )
 
-    async def _end_tracking_session(self, camera: str) -> None:
-        """Close the session's clip and put the zoom back."""
+    def _stop_tracking_clip(self, camera: str) -> None:
+        """Close the session's clip."""
         recorder = self.clip_recorders.get(camera)
 
         if recorder is not None and recorder.recording:
             recorder.stop(self.session_subject.get(camera, "object"))
 
+    async def _restore_tracking_zoom(self, camera: str) -> None:
+        """Put the zoom back where it belongs between sessions."""
         state = self.tracking_zoom.pop(camera, None)
 
         if state is not None and state["home"] is not None:
             await self.onvif.reolink_set_zoom(camera, state["home"])
+
+    async def _end_tracking_session(self, camera: str) -> None:
+        """Close the session's clip and put the zoom back."""
+        self._stop_tracking_clip(camera)
+        await self._restore_tracking_zoom(camera)
 
     def end_object(self, camera, obj):
         if self.config.cameras[camera].onvif.autotracking.enabled:
@@ -1842,7 +1849,7 @@ class PtzAutoTracker:
             logger.debug(
                 f"{camera}: Time is {self.ptz_metrics[camera].frame_time.value}, returning to preset: {autotracker_config.return_preset}"
             )
-            await self._end_tracking_session(camera)
+            self._stop_tracking_clip(camera)
             await self.onvif._move_to_preset(
                 camera,
                 autotracker_config.return_preset.lower(),
@@ -1851,6 +1858,9 @@ class PtzAutoTracker:
             # update stored zoom level from preset
             while not self.ptz_metrics[camera].motor_stopped.is_set():
                 await self.onvif.get_camera_status(camera)
+
+            # after the preset, which may carry a zoom position of its own
+            await self._restore_tracking_zoom(camera)
 
             self.ptz_metrics[camera].tracking_active.clear()
             self.dispatcher.publish(
