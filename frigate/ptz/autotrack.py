@@ -3,6 +3,7 @@
 import asyncio
 import copy
 import logging
+import os
 import threading
 import time
 from collections import deque
@@ -34,7 +35,9 @@ from frigate.const import (
     AUTOTRACKING_ZOOM_EDGE_THRESHOLD,
     AUTOTRACKING_ZOOM_IN_HYSTERESIS,
     AUTOTRACKING_ZOOM_OUT_HYSTERESIS,
+    MODEL_CACHE_DIR,
 )
+from frigate.detectors.detector_config import ModelTypeEnum
 from frigate.ptz.onvif import OnvifController
 from frigate.ptz.tracking_clips import TrackingClipRecorder
 from frigate.track.tracked_object import TrackedObject
@@ -1647,6 +1650,8 @@ class PtzAutoTracker:
             source = next(
                 (i.path for i in inputs if "record" in i.roles), inputs[0].path
             )
+            follow = self._follow_clip_job(camera)
+            wide_inputs = self.config.cameras[camera].ffmpeg.inputs
             self.clip_recorders[camera] = TrackingClipRecorder(
                 source_config.ffmpeg.ffmpeg_path,
                 source,
@@ -1655,9 +1660,58 @@ class PtzAutoTracker:
                 clips.max_seconds,
                 clips.audio,
                 ffprobe_path=source_config.ffmpeg.ffprobe_path,
+                follow=follow,
+                # the tracked camera sees the person when the clip camera's
+                # narrower view does not
+                wide_source=(
+                    camera,
+                    next(
+                        (i.path for i in wide_inputs if "record" in i.roles),
+                        wide_inputs[0].path,
+                    ),
+                )
+                if source_camera != camera
+                else None,
             )
 
         return self.clip_recorders[camera]
+
+    def _follow_clip_job(self, camera: str) -> dict | None:
+        """What the follow clip renderer needs, or None for plain clips."""
+        follow = self.config.cameras[camera].onvif.autotracking.clips.follow
+
+        if not follow.enabled:
+            return None
+
+        model = self.config.model
+
+        if model.model_type != ModelTypeEnum.yologeneric or not model.path:
+            logger.warning(
+                f"{camera}: follow clips need a yolo-generic model, saving plain clips"
+            )
+            return None
+
+        person = next(
+            (key for key, label in model.merged_labelmap.items() if label == "person"),
+            0,
+        )
+
+        return {
+            "model": {
+                "path": model.path,
+                "width": model.width,
+                "height": model.height,
+                "input_tensor": model.input_tensor.value,
+                "input_dtype": model.input_dtype.value,
+                "person_label": person,
+            },
+            "face_model": os.path.join(MODEL_CACHE_DIR, "facedet/facedet.onnx"),
+            "settings": {
+                "body_fraction": follow.body_fraction,
+                "max_upscale": follow.max_upscale,
+            },
+            "keep_recordings": follow.keep_recordings,
+        }
 
     def _start_tracking_session(self, camera: str, obj: TrackedObject) -> None:
         """Begin the clip and the zoom control of a new tracking session."""

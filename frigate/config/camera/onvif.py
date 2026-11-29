@@ -20,6 +20,33 @@ class AutotrackAimEnum(str, Enum):
     head = "head"
 
 
+class FollowClipConfig(FrigateBaseModel):
+    enabled: bool = Field(
+        default=False,
+        title="Follow clips",
+        description="Cut each tracking clip as a close-up that glides with the tracked person's head. The clip is rendered after the session from the recorded streams, so it stays smooth while the camera itself moves in steps. Needs a yolo-generic object detection model.",
+    )
+    keep_recordings: bool = Field(
+        default=False,
+        title="Keep the recordings",
+        description="Keep the unedited recordings that a follow clip was cut from next to it, until the clip's retention ends.",
+    )
+    body_fraction: float = Field(
+        default=0.45,
+        gt=0.0,
+        le=1.0,
+        title="Part of the person to frame",
+        description="Fraction of the person's height, measured from the top, that a follow clip frames. 0.45 frames the head and chest.",
+    )
+    max_upscale: float = Field(
+        default=2.0,
+        ge=1.0,
+        le=4.0,
+        title="Largest enlargement",
+        description="How far a follow clip may enlarge the recorded picture. Larger values frame distant people more tightly but look softer.",
+    )
+
+
 class TrackingClipConfig(FrigateBaseModel):
     enabled: bool = Field(
         default=False,
@@ -47,6 +74,11 @@ class TrackingClipConfig(FrigateBaseModel):
         default=True,
         title="Include audio",
         description="Keep the audio track of the stream in the clip when it has one.",
+    )
+    follow: FollowClipConfig = Field(
+        default_factory=FollowClipConfig,
+        title="Follow clips",
+        description="Cut each clip as a close-up that follows the tracked person.",
     )
 
 

@@ -83,8 +83,8 @@ def get_tracking_clip(day: str, file_name: str, download: bool = False):
     "/tracking_clips/{day}/{file_name}",
     dependencies=[Depends(require_role(["admin"]))],
     summary="Delete a tracking clip",
-    description="""Deletes one tracking clip together with its thumbnail and details
-    file.""",
+    description="""Deletes one tracking clip together with its thumbnail, its details
+    file and any recordings kept with it.""",
 )
 def delete_tracking_clip(day: str, file_name: str):
     path = clip_path(day, file_name)
@@ -94,7 +94,7 @@ def delete_tracking_clip(day: str, file_name: str):
 
     base = os.path.splitext(path)[0]
 
-    for suffix in (".mp4", ".jpg", ".json"):
+    for suffix in (".mp4", ".jpg", ".json", ".zoom.mkv", ".wide.mkv"):
         try:
             os.remove(f"{base}{suffix}")
         except FileNotFoundError:

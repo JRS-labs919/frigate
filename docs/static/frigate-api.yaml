@@ -5465,8 +5465,8 @@ paths:
       description: |-
         **Access:** Admin role required.
 
-        Deletes one tracking clip together with its thumbnail and details
-            file.
+        Deletes one tracking clip together with its thumbnail, its details
+            file and any recordings kept with it.
       operationId: delete_tracking_clip_tracking_clips__day___file_name__delete
       parameters:
         - name: day

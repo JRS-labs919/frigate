@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import subprocess as sp
+import sys
 import threading
 import time
 
@@ -17,8 +18,12 @@ logger = logging.getLogger(__name__)
 MIN_CLIP_BYTES = 50_000
 STOP_TIMEOUT_SECONDS = 8
 FINALIZE_TIMEOUT_SECONDS = 120
-# files that belong to a clip: the video, its thumbnail and its details
-CLIP_SUFFIXES = (".mp4", ".jpg", ".json", ".part")
+RENDER_TIMEOUT_SECONDS = 1200
+# files that belong to a clip: the video, its thumbnail, its details and the
+# recordings a follow clip was cut from
+CLIP_SUFFIXES = (".mp4", ".jpg", ".json", ".part", ".mkv")
+# follow clips are rendered one at a time
+RENDER_LOCK = threading.Lock()
 
 
 def clip_command(
@@ -57,6 +62,38 @@ def clip_command(
         output,
     ]
     return command
+
+
+def recording_command(
+    ffmpeg_path: str, source: str, output: str, max_seconds: int, audio: bool
+) -> list[str]:
+    """Build the ffmpeg command that records a stream for a follow clip.
+
+    Frames keep the time of day they arrived at, so recordings of two lenses
+    made side by side can be lined up afterwards.
+    """
+    command = [
+        ffmpeg_path,
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-use_wallclock_as_timestamps",
+        "1",
+        "-rtsp_transport",
+        "tcp",
+        # with clock timestamps the length limit only works on the input side
+        "-t",
+        str(max_seconds),
+        "-i",
+        source,
+        "-map",
+        "0:v:0",
+    ]
+
+    if audio:
+        command += ["-map", "0:a:0?", "-c:a", "copy"]
+
+    return command + ["-c:v", "copy", "-copyts", "-f", "matroska", output]
 
 
 def clip_file_name(started: datetime.datetime, camera: str, subject: str) -> str:
@@ -162,7 +199,12 @@ def remove_old_clips(root: str, retain_days: float, now: float | None = None) ->
 
 
 class TrackingClipRecorder:
-    """Record one camera's stream to a clip file while it is being tracked."""
+    """Record a camera's stream to a clip file while an object is tracked.
+
+    With a follow model the recorder also records the tracked (wide) camera
+    and, when the session ends, cuts a close-up that follows the person from
+    both recordings (see frigate.ptz.tracking_render).
+    """
 
     def __init__(
         self,
@@ -174,6 +216,8 @@ class TrackingClipRecorder:
         audio: bool,
         root: str = TRACKING_CLIPS_DIR,
         ffprobe_path: str = "ffprobe",
+        follow: dict | None = None,
+        wide_source: tuple[str, str] | None = None,
     ) -> None:
         self.ffmpeg_path = ffmpeg_path
         self.ffprobe_path = ffprobe_path
@@ -183,18 +227,36 @@ class TrackingClipRecorder:
         self.max_seconds = max_seconds
         self.audio = audio
         self.root = root
-        self.process: sp.Popen | None = None
+        # render settings of the follow clip, or None for a plain recording
+        self.follow = follow
+        # (camera, stream) of the wide view, recorded next to the clip camera
+        self.wide_source = wide_source if follow is not None else None
+        self.processes: list[sp.Popen] = []
         self.started: datetime.datetime | None = None
-        self.partial_path: str | None = None
+        self.partial_paths: list[str] = []
 
     @property
     def recording(self) -> bool:
-        return self.process is not None
+        return bool(self.processes)
+
+    def _launch(self, source: str, partial: str, audio: bool) -> sp.Popen | None:
+        build = recording_command if self.follow is not None else clip_command
+
+        try:
+            return sp.Popen(
+                build(self.ffmpeg_path, source, partial, self.max_seconds, audio),
+                stdin=sp.PIPE,
+                stdout=sp.DEVNULL,
+                stderr=sp.DEVNULL,
+            )
+        except OSError:
+            logger.exception("Failed to start the tracking clip recording")
+            return None
 
     def start(self) -> None:
         """Start a clip, unless one is already being recorded."""
-        if self.process is not None:
-            if self.process.poll() is None:
+        if self.processes:
+            if self.processes[0].poll() is None:
                 return
 
             # the last clip ran to its maximum length without being closed
@@ -212,54 +274,46 @@ class TrackingClipRecorder:
         self.started = datetime.datetime.now()
         day_dir = os.path.join(self.root, self.started.strftime("%Y-%m-%d"))
         os.makedirs(day_dir, exist_ok=True)
-        self.partial_path = os.path.join(
-            day_dir, f".{self.started.strftime('%H-%M-%S')}_{self.source_camera}.part"
-        )
+        stamp = self.started.strftime("%H-%M-%S")
+        streams = [(self.source_camera, self.source, self.audio)]
 
-        try:
-            self.process = sp.Popen(
-                clip_command(
-                    self.ffmpeg_path,
-                    self.source,
-                    self.partial_path,
-                    self.max_seconds,
-                    self.audio,
-                ),
-                stdin=sp.PIPE,
-                stdout=sp.DEVNULL,
-                stderr=sp.DEVNULL,
-            )
-        except OSError:
-            logger.exception("Failed to start the tracking clip recording")
-            self.process = None
+        if self.wide_source is not None:
+            streams.append((self.wide_source[0], self.wide_source[1], False))
+
+        for camera, source, audio in streams:
+            partial = os.path.join(day_dir, f".{stamp}_{camera}.part")
+            process = self._launch(source, partial, audio)
+
+            if process is None:
+                break
+
+            self.processes.append(process)
+            self.partial_paths.append(partial)
+
+        if not self.processes:
             return
 
         logger.info(f"Recording a tracking clip from {self.source_camera}")
 
     def stop(self, subject: str) -> None:
         """Finish the clip in the background and name it after the subject."""
-        if self.process is None or self.started is None or self.partial_path is None:
+        if not self.processes or self.started is None:
             return
 
-        process, started, partial = self.process, self.started, self.partial_path
-        self.process = None
+        processes, started, partials = self.processes, self.started, self.partial_paths
+        self.processes = []
         self.started = None
-        self.partial_path = None
+        self.partial_paths = []
 
         threading.Thread(
             target=self._finish,
-            args=(process, started, partial, subject),
+            args=(processes, started, partials, subject),
             daemon=True,
             name="tracking_clip_finish",
         ).start()
 
-    def _finish(
-        self,
-        process: sp.Popen,
-        started: datetime.datetime,
-        partial: str,
-        subject: str,
-    ) -> None:
+    @staticmethod
+    def _close(process: sp.Popen) -> None:
         # "q" lets ffmpeg close the file cleanly
         try:
             if process.poll() is None and process.stdin is not None:
@@ -278,29 +332,120 @@ class TrackingClipRecorder:
             except sp.TimeoutExpired:
                 process.kill()
 
+    def _finish(
+        self,
+        processes: list[sp.Popen],
+        started: datetime.datetime,
+        partials: list[str],
+        subject: str,
+    ) -> None:
+        for process in processes:
+            self._close(process)
+
+        partial = partials[0]
+        extras = [path for path in partials[1:] if os.path.exists(path)]
+
         if not os.path.exists(partial):
             logger.warning("Tracking clip was not written")
+            self._remove(extras)
             return
 
         if os.path.getsize(partial) < MIN_CLIP_BYTES:
-            os.remove(partial)
             logger.warning("Tracking clip was empty and has been discarded")
+            self._remove([partial, *extras])
             return
 
         final = os.path.join(
             os.path.dirname(partial),
             clip_file_name(started, self.source_camera, subject),
         )
+        summary = self._render_follow([partial, *extras], final)
 
-        if self._remux(partial, final):
-            os.remove(partial)
+        if summary is None:
+            if self._remux(partial, final):
+                os.remove(partial)
+            else:
+                # keep the recording as it is, it still plays
+                os.replace(partial, final)
+
+            self._remove(extras)
+        elif self.follow is not None and self.follow.get("keep_recordings"):
+            base = os.path.splitext(final)[0]
+
+            for index, path in enumerate([partial, *extras]):
+                os.replace(path, f"{base}.{'wide' if index else 'zoom'}.mkv")
         else:
-            # keep the fragmented recording, it still plays
-            os.replace(partial, final)
+            self._remove([partial, *extras])
 
-        self._write_details(final, started, subject)
-        self._write_thumbnail(final)
+        self._write_details(final, started, subject, summary)
+        self._write_thumbnail(final, summary)
         logger.info(f"Saved tracking clip {final}")
+
+    @staticmethod
+    def _remove(paths: list[str]) -> None:
+        for path in paths:
+            try:
+                os.remove(path)
+            except OSError:
+                logger.debug(f"Could not remove {path}")
+
+    def _render_follow(self, recordings: list[str], final: str) -> dict | None:
+        """Cut the follow clip from the session's recordings.
+
+        Returns:
+            The renderer's summary, or None when there is no follow clip and
+            the plain recording should be kept instead.
+        """
+        if self.follow is None:
+            return None
+
+        job_path = f"{os.path.splitext(final)[0]}.job"
+        job = {
+            "sources": recordings,
+            "output": final,
+            "ffmpeg_path": self.ffmpeg_path,
+            "ffprobe_path": self.ffprobe_path,
+            "model": self.follow["model"],
+            "face_model": self.follow.get("face_model"),
+            "settings": self.follow.get("settings", {}),
+        }
+
+        with open(job_path, "w") as job_file:
+            json.dump(job, job_file)
+
+        # a second render waits here, so the CPU is never asked for two at once
+        with RENDER_LOCK:
+            try:
+                result = sp.run(
+                    [sys.executable, "-m", "frigate.ptz.tracking_render", job_path],
+                    capture_output=True,
+                    text=True,
+                    timeout=RENDER_TIMEOUT_SECONDS,
+                    cwd=os.path.dirname(
+                        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                    ),
+                )
+            except (OSError, sp.TimeoutExpired):
+                logger.exception("The follow clip could not be rendered")
+                result = None
+            finally:
+                self._remove([job_path])
+
+        lines = result.stdout.strip().splitlines() if result is not None else []
+
+        try:
+            summary = json.loads(lines[-1]) if lines else {}
+        except ValueError:
+            summary = {}
+
+        if not summary.get("success"):
+            reason = summary.get("reason") or (
+                result.stderr.strip()[-300:] if result is not None else "no result"
+            )
+            logger.warning(f"No follow clip, keeping the recording: {reason}")
+            return None
+
+        return summary
 
     def _probe(self, path: str, entry: str) -> str:
         """One ffprobe value of a file, or an empty string."""
@@ -372,7 +517,11 @@ class TrackingClipRecorder:
         return True
 
     def _write_details(
-        self, final: str, started: datetime.datetime, subject: str
+        self,
+        final: str,
+        started: datetime.datetime,
+        subject: str,
+        summary: dict | None = None,
     ) -> None:
         duration = self._probe(final, "format=duration")
 
@@ -388,15 +537,18 @@ class TrackingClipRecorder:
                     "subject": subject,
                     "start_time": started.timestamp(),
                     "duration": seconds,
+                    "follow": summary is not None,
                 },
                 details,
             )
 
-    def _write_thumbnail(self, final: str) -> None:
+    def _write_thumbnail(self, final: str, summary: dict | None = None) -> None:
         thumbnail = f"{os.path.splitext(final)[0]}.jpg"
+        # a follow clip is framed on the person shortly after they are first seen
+        settled = str(summary.get("first_seen", 0) + 1.5) if summary else "2"
 
-        # two seconds in the zoom has usually settled; fall back to the first frame
-        for offset in ("2", "0"):
+        # fall back to the first frame of a very short clip
+        for offset in (settled, "0"):
             try:
                 sp.run(
                     [

@@ -2,6 +2,7 @@
 
 import asyncio
 import datetime
+import json
 import os
 import tempfile
 import time
@@ -22,6 +23,7 @@ from frigate.ptz.tracking_clips import (
     clip_command,
     clip_file_name,
     list_clips,
+    recording_command,
     remove_old_clips,
 )
 
@@ -98,7 +100,12 @@ class TestReolinkZoom(unittest.IsolatedAsyncioTestCase):
         )
 
 
-def _config(clips: bool = True, zoom: bool = True) -> FrigateConfig:
+def _config(
+    clips: bool = True,
+    zoom: bool = True,
+    follow: bool = False,
+    model: dict | None = None,
+) -> FrigateConfig:
     def camera(name: str, onvif: dict | None = None) -> dict:
         config: dict = {
             "ffmpeg": {
@@ -134,12 +141,17 @@ def _config(clips: bool = True, zoom: bool = True) -> FrigateConfig:
                             "enabled": True,
                             "aim": "head",
                             "required_zones": ["zone"],
-                            "clips": {"enabled": clips, "source_camera": ZOOM},
+                            "clips": {
+                                "enabled": clips,
+                                "source_camera": ZOOM,
+                                "follow": {"enabled": follow},
+                            },
                         },
                     },
                 ),
                 ZOOM: camera(ZOOM),
             },
+            **({"model": model} if model else {}),
         }
     )
 
@@ -265,6 +277,35 @@ class TestTrackingSession(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(args[3], 2)
         recorder_class.return_value.start.assert_called_once()
         self.assertNotIn(WIDE, tracker.tracking_zoom)
+
+    async def test_follow_clips_also_record_the_tracked_camera(self) -> None:
+        model = {
+            "model_type": "yolo-generic",
+            "path": "/config/model_cache/yolo.onnx",
+            "width": 320,
+            "height": 320,
+            "input_tensor": "nchw",
+            "input_dtype": "float",
+        }
+        tracker = _tracker(_config(zoom=False, follow=True, model=model))
+
+        with patch("frigate.ptz.autotrack.TrackingClipRecorder") as recorder_class:
+            tracker._start_tracking_session(WIDE, _person((0, 0, 10, 10)))
+
+        kwargs = recorder_class.call_args.kwargs
+        self.assertEqual(kwargs["wide_source"], (WIDE, f"rtsp://127.0.0.1:8554/{WIDE}"))
+        self.assertEqual(kwargs["follow"]["model"]["path"], model["path"])
+        self.assertEqual(kwargs["follow"]["model"]["input_tensor"], "nchw")
+        self.assertEqual(kwargs["follow"]["settings"]["max_upscale"], 2.0)
+
+    async def test_follow_clips_need_a_supported_model(self) -> None:
+        # the default model type cannot be read by the renderer
+        tracker = _tracker(_config(zoom=False, follow=True))
+
+        with patch("frigate.ptz.autotrack.TrackingClipRecorder") as recorder_class:
+            tracker._start_tracking_session(WIDE, _person((0, 0, 10, 10)))
+
+        self.assertIsNone(recorder_class.call_args.kwargs["follow"])
 
     async def test_no_recorder_when_clips_are_off(self) -> None:
         tracker = _tracker(_config(clips=False, zoom=False))
@@ -403,9 +444,9 @@ class TestTrackingClipRecorder(unittest.TestCase):
 
             popen.assert_called_once()
             self.assertTrue(recorder.recording)
-            partial = recorder.partial_path
+            partial = recorder.partial_paths[0]
             started = recorder.started
-            assert partial is not None and started is not None
+            assert started is not None
 
             with open(partial, "wb") as clip:
                 clip.write(b"x" * 60_000)
@@ -435,16 +476,159 @@ class TestTrackingClipRecorder(unittest.TestCase):
             with patch("frigate.ptz.tracking_clips.sp.Popen", return_value=process):
                 recorder.start()
 
-            partial = recorder.partial_path
+            partial = recorder.partial_paths[0]
             started = recorder.started
-            assert partial is not None and started is not None
+            assert started is not None
 
             with open(partial, "wb") as clip:
                 clip.write(b"x")
 
-            recorder._finish(process, started, partial, "person")
+            recorder._finish([process], started, [partial], "person")
 
             self.assertEqual(os.listdir(os.path.dirname(partial)), [])
+
+
+FOLLOW = {
+    "model": {"path": "/config/model.onnx", "width": 320, "height": 320},
+    "settings": {"body_fraction": 0.45},
+}
+
+
+class TestFollowClipRecorder(unittest.TestCase):
+    """With follow clips both lenses are recorded and a close-up is rendered."""
+
+    def _recorder(self, root: str, **follow: object) -> TrackingClipRecorder:
+        return TrackingClipRecorder(
+            "ffmpeg",
+            "rtsp://x/zoom",
+            ZOOM,
+            2,
+            180,
+            True,
+            root,
+            follow={**FOLLOW, **follow},
+            wide_source=(WIDE, "rtsp://x/wide"),
+        )
+
+    def _record(self, recorder: TrackingClipRecorder) -> list[str]:
+        process = MagicMock()
+        process.poll.return_value = None
+
+        with patch(
+            "frigate.ptz.tracking_clips.sp.Popen", return_value=process
+        ) as popen:
+            recorder.start()
+
+        self.assertEqual(popen.call_count, 2)
+        zoom_command, wide_command = (call.args[0] for call in popen.call_args_list)
+        self.assertIn("rtsp://x/zoom", zoom_command)
+        self.assertIn("rtsp://x/wide", wide_command)
+        self.assertIn("-use_wallclock_as_timestamps", zoom_command)
+        # only the clip camera's sound is kept
+        self.assertIn("0:a:0?", zoom_command)
+        self.assertNotIn("0:a:0?", wide_command)
+
+        for path in recorder.partial_paths:
+            with open(path, "wb") as recording:
+                recording.write(b"x" * 60_000)
+
+        return list(recorder.partial_paths)
+
+    def test_recording_command_limits_the_input(self) -> None:
+        command = recording_command("ffmpeg", "rtsp://x/zoom", "/tmp/a.part", 90, False)
+        # the limit must come before the input, see recording_command
+        self.assertLess(command.index("-t"), command.index("-i"))
+        self.assertEqual(command[command.index("-t") + 1], "90")
+        self.assertIn("-copyts", command)
+        self.assertNotIn("0:a:0?", command)
+
+    def test_rendered_clip_replaces_the_recordings(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            recorder = self._recorder(root)
+            partials = self._record(recorder)
+            started = recorder.started
+            assert started is not None
+            jobs: list[dict] = []
+
+            def run(command: list[str], **_: object) -> MagicMock:
+                if "frigate.ptz.tracking_render" in command:
+                    with open(command[-1]) as job_file:
+                        jobs.append(json.load(job_file))
+
+                    with open(jobs[-1]["output"], "wb") as clip:
+                        clip.write(b"rendered")
+
+                    return MagicMock(
+                        returncode=0,
+                        stdout='{"success": true, "duration": 12.5, "first_seen": 1.0}',
+                    )
+
+                return MagicMock(returncode=1, stdout="12.5\n")
+
+            with patch("frigate.ptz.tracking_clips.sp.run", side_effect=run):
+                recorder._finish([MagicMock(), MagicMock()], started, partials, "Jake")
+
+            day_dir = os.path.dirname(partials[0])
+            final = os.path.join(day_dir, clip_file_name(started, ZOOM, "Jake"))
+
+            with open(final, "rb") as clip:
+                self.assertEqual(clip.read(), b"rendered")
+
+            self.assertEqual(jobs[0]["sources"], partials)
+            self.assertEqual(jobs[0]["model"]["path"], "/config/model.onnx")
+            self.assertEqual(
+                sorted(os.listdir(day_dir)),
+                sorted(
+                    [
+                        os.path.basename(final),
+                        os.path.basename(final).replace(".mp4", ".json"),
+                    ]
+                ),
+            )
+
+            with open(final.replace(".mp4", ".json")) as details:
+                self.assertTrue(json.load(details)["follow"])
+
+    def test_recordings_can_be_kept(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            recorder = self._recorder(root, keep_recordings=True)
+            partials = self._record(recorder)
+            started = recorder.started
+            assert started is not None
+            rendered = MagicMock(returncode=0, stdout='{"success": true}')
+
+            with patch("frigate.ptz.tracking_clips.sp.run", return_value=rendered):
+                recorder._finish([MagicMock(), MagicMock()], started, partials, "Jake")
+
+            names = os.listdir(os.path.dirname(partials[0]))
+            base = clip_file_name(started, ZOOM, "Jake")[:-4]
+            self.assertIn(f"{base}.zoom.mkv", names)
+            self.assertIn(f"{base}.wide.mkv", names)
+
+    def test_plain_clip_is_kept_when_the_render_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            recorder = self._recorder(root)
+            partials = self._record(recorder)
+            started = recorder.started
+            assert started is not None
+            failed = MagicMock(
+                returncode=1, stdout='{"success": false, "reason": "nobody"}'
+            )
+
+            with patch("frigate.ptz.tracking_clips.sp.run", return_value=failed):
+                recorder._finish([MagicMock(), MagicMock()], started, partials, "Jake")
+
+            day_dir = os.path.dirname(partials[0])
+            final = os.path.join(day_dir, clip_file_name(started, ZOOM, "Jake"))
+
+            # the zoom recording itself becomes the clip
+            self.assertEqual(os.path.getsize(final), 60_000)
+            self.assertFalse(
+                any(name.endswith(".part") for name in os.listdir(day_dir))
+            )
+
+            with open(final.replace(".mp4", ".json")) as details:
+                self.assertFalse(json.load(details)["follow"])
 
 
 class TestClipListing(unittest.TestCase):
@@ -529,7 +713,7 @@ class TestClipFinalize(unittest.TestCase):
             failed = MagicMock(returncode=1, stdout="")
 
             with patch("frigate.ptz.tracking_clips.sp.run", return_value=failed):
-                recorder._finish(process, started, partial, "Jake")
+                recorder._finish([process], started, [partial], "Jake")
 
             final = os.path.join(root, "18-04-41_zoom_jake.mp4")
             self.assertTrue(os.path.exists(final))
