@@ -13,8 +13,11 @@ from typing import Any
 import cv2
 import numpy as np
 from norfair.camera_motion import (
+    CoordinatesTransformation,
+    HomographyTransformation,
     HomographyTransformationGetter,
     MotionEstimator,
+    TranslationTransformation,
     TranslationTransformationGetter,
 )
 
@@ -31,6 +34,7 @@ from frigate.const import (
     AUTOTRACKING_MAX_AREA_RATIO,
     AUTOTRACKING_MAX_MOVE_METRICS,
     AUTOTRACKING_MOTION_MAX_POINTS,
+    AUTOTRACKING_MOTION_MAX_WIDTH,
     AUTOTRACKING_MOTION_MIN_DISTANCE,
     AUTOTRACKING_ZOOM_EDGE_THRESHOLD,
     AUTOTRACKING_ZOOM_IN_HYSTERESIS,
@@ -74,9 +78,39 @@ def transform_is_finite(coord_transformations) -> bool:
     return True
 
 
+def scale_transformation(
+    transformation: CoordinatesTransformation | None, scale: float
+) -> CoordinatesTransformation | None:
+    """Convert a camera movement measured on a shrunken frame to full size.
+
+    Args:
+        transformation: The movement measured on a frame scaled by `scale`.
+        scale: Width of the measured frame divided by the full width.
+
+    Returns:
+        The same movement in full size pixels.
+    """
+    if transformation is None or scale == 1:
+        return transformation
+
+    if isinstance(transformation, TranslationTransformation):
+        return TranslationTransformation(
+            np.asarray(transformation.movement_vector) / scale
+        )
+
+    if isinstance(transformation, HomographyTransformation):
+        shrink = np.diag([scale, scale, 1.0])
+        return HomographyTransformation(
+            np.linalg.inv(shrink) @ transformation.homography_matrix @ shrink
+        )
+
+    return transformation
+
+
 class PtzMotionEstimator:
     def __init__(self, config: CameraConfig, ptz_metrics: PTZMetrics) -> None:
         self.frame_manager = SharedMemoryFrameManager()
+        self.motion_mask: np.ndarray | None = None
         self.norfair_motion_estimator = None
         self.camera_config = config
         self.coord_transformations = None
@@ -133,25 +167,41 @@ class PtzMotionEstimator:
 
             frame = cv2.cvtColor(yuv_frame, cv2.COLOR_YUV2GRAY_I420)
 
+            # Measure on a shrunken frame. Optical flow on a large frame takes
+            # longer than the time between frames, which makes the camera
+            # process fall behind during every move, and it cannot follow the
+            # large jumps a pan makes between two full size frames.
+            scale = min(1.0, AUTOTRACKING_MOTION_MAX_WIDTH / frame.shape[1])
+
+            if scale < 1:
+                frame = cv2.resize(
+                    frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA
+                )
+
+            if self.motion_mask is None or self.motion_mask.shape != frame.shape[:2]:
+                self.motion_mask = cv2.resize(
+                    self.camera_config.motion.rasterized_mask,
+                    (frame.shape[1], frame.shape[0]),
+                    interpolation=cv2.INTER_NEAREST,
+                )
+
             # mask out detections for better motion estimation
             mask = np.ones(frame.shape[:2], frame.dtype)
 
             detection_boxes = [x[2] for x in detections]
             for detection in detection_boxes:
-                x1, y1, x2, y2 = detection
+                x1, y1, x2, y2 = (int(value * scale) for value in detection)
                 mask[y1:y2, x1:x2] = 0
 
             # merge camera config motion mask with detections. Norfair function needs 0,1 mask
-            mask = np.bitwise_and(mask, self.camera_config.motion.rasterized_mask).clip(
-                max=1
-            )
+            mask = np.bitwise_and(mask, self.motion_mask).clip(max=1)
 
             # Norfair estimator function needs color so it can convert it right back to gray
             frame = cv2.cvtColor(frame, cv2.COLOR_GRAY2BGRA)
 
             try:
-                self.coord_transformations = self.norfair_motion_estimator.update(
-                    frame, mask
+                self.coord_transformations = scale_transformation(
+                    self.norfair_motion_estimator.update(frame, mask), scale
                 )
             except Exception:
                 # sometimes opencv can't find enough features in the image to find homography, so catch this error
@@ -1562,6 +1612,10 @@ class PtzAutoTracker:
                 != self.tracked_object_history[camera][-1]["frame_time"]
             ):
                 self.tracked_object_history[camera].append(copy.deepcopy(obj.obj_data))
+                # how old the frame is by the time it can be acted on
+                logger.debug(
+                    f"{camera}: Update lag {time.time() - obj.obj_data['frame_time']:.2f}s"
+                )
                 self._calculate_tracked_object_metrics(camera, obj)
                 self._note_session_subject(camera, obj)
                 self._update_tracking_zoom(camera, obj)
@@ -1696,7 +1750,11 @@ class PtzAutoTracker:
             0,
         )
 
+        home_zoom = self.config.cameras[camera].onvif.reolink.tracking_zoom.home
+
         return {
+            # the zoom lens at rest magnifies this much more than the wide lens
+            "lens_ratio": home_zoom / 1000 if home_zoom else None,
             "model": {
                 "path": model.path,
                 "width": model.width,

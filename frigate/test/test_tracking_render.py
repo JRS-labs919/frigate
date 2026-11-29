@@ -1,11 +1,13 @@
 """Tests for the follow clip renderer."""
 
 import unittest
+from unittest.mock import MagicMock
 
 import numpy as np
 
 from frigate.ptz.tracking_render import (
     Framing,
+    PersonFollower,
     RenderSettings,
     SourceInfo,
     Track,
@@ -17,6 +19,7 @@ from frigate.ptz.tracking_render import (
     estimate_fps,
     fill_gaps,
     gaussian_smooth,
+    lens_hint,
     plan_framing,
     square_region,
 )
@@ -167,6 +170,64 @@ class TestSources(unittest.TestCase):
         )
         self.assertEqual(set(choice[:20]), {1})
         self.assertEqual(set(choice[20:]), {0})
+
+
+class TestLensHint(unittest.TestCase):
+    """The wide lens tells where to look for the person in the zoom lens."""
+
+    def _hint(self, box: tuple[float, float, float, float]):
+        wide = SourceInfo("wide.mkv", 3840, 2160, 25.0, 100, 0.0)
+        zoom = SourceInfo("zoom.mkv", 1920, 1080, 20.0, 80, 0.0)
+        track = _track(100, box)
+        return lens_hint(wide, track, zoom, 2.743)
+
+    def test_person_in_the_middle_of_the_wide_view_is_in_the_zoom_view(self) -> None:
+        # 200 px tall, centered in the wide frame
+        box = self._hint((1870.0, 980.0, 1970.0, 1180.0))(2.0)
+        assert box is not None
+        self.assertAlmostEqual((box[0] + box[2]) / 2, 960.0, delta=1)
+        self.assertAlmostEqual((box[1] + box[3]) / 2, 540.0, delta=1)
+        # 2.743 times the magnification at half the pixels per width
+        self.assertAlmostEqual(box[3] - box[1], 200 * 2.743 / 2, delta=1)
+
+    def test_person_at_the_side_of_the_wide_view_is_not(self) -> None:
+        self.assertIsNone(self._hint((300.0, 980.0, 400.0, 1180.0))(2.0))
+
+    def test_no_hint_when_the_wide_lens_lost_the_person(self) -> None:
+        hint = self._hint((1870.0, 980.0, 1970.0, 1180.0))
+        # the wide recording is four seconds long
+        self.assertIsNone(hint(9.0))
+
+
+class TestFollower(unittest.TestCase):
+    def _follower(self, people: list[tuple[float, float, float, float, float]]):
+        detector = MagicMock()
+        detector.detect.return_value = people
+        return PersonFollower(detector, 1920, 1080), detector
+
+    def test_hint_replaces_the_search_of_the_whole_frame(self) -> None:
+        # one person in the middle of whatever square is looked at
+        follower, detector = self._follower([(0.4, 0.3, 0.6, 0.7, 0.9)])
+        frame = np.zeros((1080, 1920, 3), np.uint8)
+        box = follower.update(
+            frame, (0.0, 0.0), hint=(900.0, 400.0, 1000.0, 700.0), hinted=True
+        )
+        assert box is not None
+        self.assertEqual(detector.detect.call_count, 1)
+        self.assertAlmostEqual((box[0] + box[2]) / 2, 950.0, delta=1)
+
+    def test_no_search_while_the_person_is_out_of_view(self) -> None:
+        follower, detector = self._follower([])
+        frame = np.zeros((1080, 1920, 3), np.uint8)
+        self.assertIsNone(
+            follower.update(frame, (0.0, 0.0), hint=None, hinted=True, search=False)
+        )
+        detector.detect.assert_not_called()
+
+    def test_without_hints_the_whole_frame_is_searched(self) -> None:
+        follower, detector = self._follower([])
+        follower.update(np.zeros((1080, 1920, 3), np.uint8), (0.0, 0.0))
+        self.assertGreater(detector.detect.call_count, 5)
 
 
 class TestImages(unittest.TestCase):

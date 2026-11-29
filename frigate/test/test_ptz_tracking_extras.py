@@ -9,12 +9,18 @@ import time
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import cv2
+import numpy as np
+from norfair.camera_motion import HomographyTransformation, TranslationTransformation
+
 from frigate.api.tracking_clips import clip_path
-from frigate.config import FrigateConfig
+from frigate.config import FrigateConfig, ZoomingModeEnum
 from frigate.config.camera.onvif import TrackingZoomConfig
 from frigate.ptz.autotrack import (
     TRACKING_ZOOM_IN_INTERVAL,
     PtzAutoTracker,
+    PtzMotionEstimator,
+    scale_transformation,
     tracking_zoom_target,
 )
 from frigate.ptz.reolink import ReolinkApi
@@ -259,6 +265,61 @@ class TestTrackingZoomControl(unittest.TestCase):
             )
             tracker._update_tracking_zoom(WIDE, _person(CENTERED))
             schedule.assert_called_once()
+
+
+class TestCameraMotionEstimate(unittest.TestCase):
+    """Camera movement is measured on a shrunken frame and reported full size."""
+
+    def test_translation_is_scaled_to_full_size(self) -> None:
+        small = TranslationTransformation(np.array([-30.0, 5.0]))
+        full = scale_transformation(small, 0.25)
+        np.testing.assert_allclose(full.movement_vector, [-120.0, 20.0])
+        self.assertIs(scale_transformation(small, 1), small)
+        self.assertIsNone(scale_transformation(None, 0.5))
+
+    def test_homography_is_scaled_to_full_size(self) -> None:
+        # a pure shift of (10, 4) on the small frame
+        small = HomographyTransformation(
+            np.array([[1.0, 0.0, 10.0], [0.0, 1.0, 4.0], [0.0, 0.0, 1.0]])
+        )
+        full = scale_transformation(small, 0.5)
+        np.testing.assert_allclose(
+            full.abs_to_rel(np.array([[100.0, 100.0]])), [[120.0, 108.0]]
+        )
+
+    def test_large_frame_pan_is_measured_in_full_size_pixels(self) -> None:
+        width, height = 3840, 2160
+        rng = np.random.default_rng(3)
+        # a blocky texture that optical flow can hold on to
+        scene = cv2.resize(
+            rng.integers(0, 255, (54, 120), np.uint8),
+            (width + 400, height),
+            interpolation=cv2.INTER_CUBIC,
+        )
+        config = MagicMock()
+        config.onvif.autotracking.zooming = ZoomingModeEnum.disabled
+        config.motion.rasterized_mask = np.full((height, width), 255, np.uint8)
+        metrics = MagicMock()
+        metrics.reset.is_set.return_value = True
+        metrics.start_time.value = 10.0
+        metrics.stop_time.value = 0.0
+        estimator = PtzMotionEstimator(config, metrics)
+        result = None
+
+        for step in range(3):
+            # the camera pans right: the scene slides 120 px left per frame
+            gray = scene[:, step * 120 : step * 120 + width]
+            yuv = np.zeros((height * 3 // 2, width), np.uint8)
+            yuv[:height] = gray
+            estimator.frame_manager = MagicMock()
+            estimator.frame_manager.get.return_value = yuv
+            result = estimator.motion_estimator([], "frame", 11.0 + step, "wide")
+            metrics.reset.is_set.return_value = False
+
+        assert result is not None
+        moved = result.rel_to_abs(np.array([[0.0, 0.0]]))[0]
+        self.assertAlmostEqual(abs(moved[0]), 240.0, delta=6)
+        self.assertAlmostEqual(moved[1], 0.0, delta=6)
 
 
 class TestTrackingSession(unittest.IsolatedAsyncioTestCase):

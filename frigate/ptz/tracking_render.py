@@ -21,6 +21,8 @@ import math
 import os
 import subprocess as sp
 import sys
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import cv2
@@ -47,6 +49,12 @@ LEAD_SECONDS = 1.0
 TAIL_SECONDS = 1.5
 # shortest stretch shown from one lens before cutting to the other
 MIN_RUN_SECONDS = 1.0
+# with a hint of where the person should be, the whole frame is still searched
+# this often, in case the hint is wrong
+HINTED_SEARCH_SECONDS = 2.0
+
+# where the person is expected in a frame: a box, or None when out of view
+Hint = Callable[[float], tuple[float, float, float, float] | None]
 
 
 @dataclass
@@ -605,23 +613,61 @@ class PersonFollower:
         best = max(people, key=lambda p: (p[2] - p[0]) * (p[3] - p[1]) * p[4])
         return best[:4]
 
+    def _look_at(
+        self, frame: np.ndarray, expected: tuple[float, float, float, float]
+    ) -> tuple[float, float, float, float] | None:
+        """Look for the person where another stream says they should be."""
+        size = max(expected[2] - expected[0], expected[3] - expected[1])
+        people = self._detect(
+            frame,
+            (expected[0] + expected[2]) / 2,
+            (expected[1] + expected[3]) / 2,
+            min(max(size * 2.5, 320.0), max(self.width, self.height) * 1.2),
+        )
+
+        if not people:
+            return None
+
+        # the mapping between two lenses is rough, so take the nearest person
+        center_x = (expected[0] + expected[2]) / 2
+        center_y = (expected[1] + expected[3]) / 2
+        best = min(
+            people,
+            key=lambda p: math.hypot(
+                (p[0] + p[2]) / 2 - center_x, (p[1] + p[3]) / 2 - center_y
+            ),
+        )
+        return best[:4]
+
     def update(
-        self, frame: np.ndarray, moved: tuple[float, float]
+        self,
+        frame: np.ndarray,
+        moved: tuple[float, float],
+        hint: tuple[float, float, float, float] | None = None,
+        hinted: bool = False,
+        search: bool = True,
     ) -> tuple[float, float, float, float] | None:
         """Find the person in a new frame.
 
         Args:
             frame: The frame, in BGR.
             moved: How far the picture has moved since the last call.
+            hint: Where another stream expects the person in this frame.
+            hinted: Whether a hint is available at all. With one, a missing
+                hint means the person is out of this stream's view.
+            search: Whether the whole frame may be searched without a hint.
         """
         if self.box is None:
             self.lost_steps += 1
 
+            if hinted:
+                if hint is not None:
+                    self.box = self._look_at(frame, hint)
+                elif search:
+                    self.box = self._search(frame)
             # a long search of an empty scene only needs a look now and then
-            if self.lost_steps > 10 and self.lost_steps % 3:
-                return None
-
-            self.box = self._search(frame)
+            elif self.lost_steps <= 10 or self.lost_steps % 3 == 0:
+                self.box = self._search(frame)
 
             if self.box is not None:
                 self.misses = 0
@@ -655,14 +701,76 @@ class PersonFollower:
         return self.box
 
 
+def lens_hint(
+    wide: SourceInfo, track: Track, narrow: SourceInfo, lens_ratio: float
+) -> Hint:
+    """Predict where the person is in the zoom lens from the wide lens.
+
+    Both lenses sit in one housing and look the same way, so the zoom lens
+    shows the middle of the wide view, enlarged. Knowing this saves searching
+    every zoom frame from corner to corner for a person who is mostly not in it.
+
+    Args:
+        wide: The wide stream.
+        track: Where the person is in the wide stream.
+        narrow: The zoom stream.
+        lens_ratio: How much more the zoom lens magnifies than the wide lens.
+    """
+    reach = int(round(0.3 * wide.fps))
+    found = np.flatnonzero(track.found)
+    # zoom pixels per wide pixel
+    scale = lens_ratio * narrow.width / wide.width
+
+    def hint(when: float) -> tuple[float, float, float, float] | None:
+        if len(found) == 0:
+            return None
+
+        index = wide.frame_at(when)
+        nearest = found[np.argmin(np.abs(found - index))]
+
+        if abs(nearest - index) > reach:
+            return None
+
+        left, top, right, bottom = track.boxes[nearest]
+        box = (
+            (left - wide.width / 2) * scale + narrow.width / 2,
+            (top - wide.height / 2) * scale + narrow.height / 2,
+            (right - wide.width / 2) * scale + narrow.width / 2,
+            (bottom - wide.height / 2) * scale + narrow.height / 2,
+        )
+        center_x = (box[0] + box[2]) / 2
+        head_y = box[1]
+
+        # out of the zoom lens's view, with room for the rough mapping
+        if not (
+            -0.15 * narrow.width < center_x < 1.15 * narrow.width
+            and -0.15 * narrow.height < head_y < 1.0 * narrow.height
+        ):
+            return None
+
+        return box
+
+    return hint
+
+
 def analyze(
     info: SourceInfo,
     ffmpeg_path: str,
     detector: PersonDetector,
     face_finder: FaceFinder | None,
     threads: int,
+    hint: Hint | None = None,
 ) -> Track:
-    """Find the person and the camera movement in every frame of a stream."""
+    """Find the person and the camera movement in every frame of a stream.
+
+    Args:
+        info: The stream.
+        ffmpeg_path: The ffmpeg binary.
+        detector: Finds people.
+        face_finder: Finds the face of a found person, if available.
+        threads: Decoder threads.
+        hint: Where the person is expected at a time, in this stream's pixels.
+    """
     width = min(info.width, ANALYSIS_WIDTH)
     width -= width % 2
     height = int(round(info.height * width / info.width / 2)) * 2
@@ -676,6 +784,8 @@ def analyze(
     faces = np.full((info.frames, 2), np.nan)
     shift = np.zeros((info.frames, 2))
     follower = PersonFollower(detector, width, height)
+    search_every = max(int(round(HINTED_SEARCH_SECONDS / DETECT_INTERVAL_SECONDS)), 1)
+    step = 0
     reader = FrameReader(ffmpeg_path, info.path, width, height, "bgr24", threads)
     previous: np.ndarray | None = None
     position = np.zeros(2)
@@ -708,7 +818,15 @@ def analyze(
 
             moved = position - position_at_detection
             position_at_detection = position.copy()
-            box = follower.update(frame, (moved[0], moved[1]))
+            expected = hint(info.frame_time(index)) if hint is not None else None
+            step += 1
+            box = follower.update(
+                frame,
+                (moved[0], moved[1]),
+                tuple(value / to_source for value in expected) if expected else None,
+                hinted=hint is not None,
+                search=step % search_every == 0,
+            )
 
             if box is None:
                 continue
@@ -976,11 +1094,29 @@ def run_job(job: dict) -> dict:
     if not sources:
         return {"success": False, "reason": "no recording to work from"}
 
-    tracks = [
-        analyze(info, ffmpeg_path, detector, face_finder, settings.threads)
-        for info in sources
-    ]
-    return render(job["output"], sources, tracks, settings, ffmpeg_path)
+    started = time.monotonic()
+    lens_ratio = job.get("lens_ratio")
+    tracks: list[Track] = [None] * len(sources)  # type: ignore[list-item]
+
+    # widest view first: it says where to look in the narrower one
+    for order in range(len(sources) - 1, -1, -1):
+        wider = order + 1
+        hint = (
+            lens_hint(sources[wider], tracks[wider], sources[order], lens_ratio)
+            if lens_ratio and wider < len(sources)
+            else None
+        )
+        tracks[order] = analyze(
+            sources[order], ffmpeg_path, detector, face_finder, settings.threads, hint
+        )
+
+    analysed = time.monotonic()
+    summary = render(job["output"], sources, tracks, settings, ffmpeg_path)
+    summary["seconds"] = {
+        "analysis": round(analysed - started, 1),
+        "render": round(time.monotonic() - analysed, 1),
+    }
+    return summary
 
 
 def main() -> int:

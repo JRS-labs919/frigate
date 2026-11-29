@@ -407,6 +407,7 @@ class TrackingClipRecorder:
             "ffprobe_path": self.ffprobe_path,
             "model": self.follow["model"],
             "face_model": self.follow.get("face_model"),
+            "lens_ratio": self.follow.get("lens_ratio"),
             "settings": self.follow.get("settings", {}),
         }
 
@@ -444,6 +445,11 @@ class TrackingClipRecorder:
             )
             logger.warning(f"No follow clip, keeping the recording: {reason}")
             return None
+
+        logger.info(
+            f"Follow clip: {summary.get('duration')}s, share per stream "
+            f"{summary.get('share')}, took {summary.get('seconds')}"
+        )
 
         return summary
 
