@@ -5,6 +5,7 @@ import datetime
 import json
 import os
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -674,6 +675,62 @@ class TestFollowClipRecorder(unittest.TestCase):
 
             with open(final.replace(".mp4", ".json")) as details:
                 self.assertTrue(json.load(details)["follow"])
+
+    def test_clips_are_cut_one_after_the_other_with_a_pause(self) -> None:
+        # two cameras finish at the same moment
+        clock = {"now": 100.0}
+        events: list[tuple[str, float]] = []
+        running = {"count": 0, "most": 0}
+
+        def run(command: list[str], **_: object) -> MagicMock:
+            if "frigate.ptz.tracking_render" in command:
+                running["count"] += 1
+                running["most"] = max(running["most"], running["count"])
+                events.append(("start", clock["now"]))
+                clock["now"] += 30.0
+                events.append(("end", clock["now"]))
+                running["count"] -= 1
+                return MagicMock(returncode=0, stdout='{"success": true}')
+
+            return MagicMock(returncode=1, stdout="")
+
+        def sleep(seconds: float) -> None:
+            clock["now"] += seconds
+
+        with tempfile.TemporaryDirectory() as root:
+            first = self._recorder(root, cooldown=5.0)
+            second = self._recorder(root, cooldown=5.0)
+
+            with (
+                patch("frigate.ptz.tracking_clips.sp.run", side_effect=run),
+                patch("frigate.ptz.tracking_clips.time.sleep", side_effect=sleep),
+                patch(
+                    "frigate.ptz.tracking_clips.time.monotonic",
+                    side_effect=lambda: clock["now"],
+                ),
+                patch.dict(
+                    "frigate.ptz.tracking_clips.RENDER_QUEUE", {"ready_at": 0.0}
+                ),
+            ):
+                threads = [
+                    threading.Thread(
+                        target=recorder._render_follow,
+                        args=([f"{root}/{name}.part"], f"{root}/{name}.mp4"),
+                    )
+                    for recorder, name in ((first, "a"), (second, "b"))
+                ]
+
+                for thread in threads:
+                    thread.start()
+
+                for thread in threads:
+                    thread.join()
+
+        self.assertEqual(running["most"], 1)
+        # the second cut starts five seconds after the first one ended
+        self.assertEqual(
+            events, [("start", 100.0), ("end", 130.0), ("start", 135.0), ("end", 165.0)]
+        )
 
     def test_recordings_can_be_kept(self) -> None:
         with tempfile.TemporaryDirectory() as root:

@@ -1631,6 +1631,10 @@
             "label": "Part of the person to frame",
             "description": "Fraction of the person's height, measured from the top, that a follow clip frames. 0.45 frames the head and chest."
           },
+          "cooldown": {
+            "label": "Pause between clips",
+            "description": "Seconds to wait after a follow clip is cut before the next one starts. Clips are always cut one at a time, for all cameras together; the pause gives the computer a rest between them."
+          },
           "max_upscale": {
             "label": "Largest enlargement",
             "description": "How far a follow clip may enlarge the recorded picture. Larger values frame distant people more tightly but look softer."

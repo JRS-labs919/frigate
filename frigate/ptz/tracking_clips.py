@@ -23,8 +23,11 @@ RENDER_TIMEOUT_SECONDS = 1200
 # files that belong to a clip: the video, its thumbnail, its details and the
 # recordings a follow clip was cut from
 CLIP_SUFFIXES = (".mp4", ".jpg", ".json", ".part", ".mkv")
-# follow clips are rendered one at a time
+# Follow clips are rendered one at a time, for every camera together, with a
+# pause after each one so the computer is never asked for two in a row
+# without a rest. "ready_at" is when the next render may start.
 RENDER_LOCK = threading.Lock()
+RENDER_QUEUE = {"ready_at": 0.0}
 # Now and then the first video frame of an RTSP stream arrives stamped 0
 # instead of the time of day, which puts the picture and the sound of a
 # recording decades apart. This gives the first frame the time just before
@@ -459,6 +462,11 @@ class TrackingClipRecorder:
 
         # a second render waits here, so the CPU is never asked for two at once
         with RENDER_LOCK:
+            rest = RENDER_QUEUE["ready_at"] - time.monotonic()
+
+            if rest > 0:
+                time.sleep(rest)
+
             try:
                 result = sp.run(
                     [sys.executable, "-m", "frigate.ptz.tracking_render", job_path],
@@ -474,6 +482,9 @@ class TrackingClipRecorder:
                 result = None
             finally:
                 self._remove([job_path])
+                RENDER_QUEUE["ready_at"] = time.monotonic() + float(
+                    self.follow.get("cooldown", 0)
+                )
 
         lines = result.stdout.strip().splitlines() if result is not None else []
 

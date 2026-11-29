@@ -93,6 +93,13 @@ class FollowClipConfig(FrigateBaseModel):
         title="Part of the person to frame",
         description="Fraction of the person's height, measured from the top, that a follow clip frames. 0.45 frames the head and chest.",
     )
+    cooldown: float = Field(
+        default=5.0,
+        ge=0.0,
+        le=600.0,
+        title="Pause between clips",
+        description="Seconds to wait after a follow clip is cut before the next one starts. Clips are always cut one at a time, for all cameras together; the pause gives the computer a rest between them.",
+    )
     max_upscale: float = Field(
         default=2.0,
         ge=1.0,

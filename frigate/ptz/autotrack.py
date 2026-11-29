@@ -1955,6 +1955,7 @@ class PtzAutoTracker:
                 "max_upscale": follow.max_upscale,
             },
             "keep_recordings": follow.keep_recordings,
+            "cooldown": follow.cooldown,
         }
 
     def _start_tracking_session(self, camera: str, obj: TrackedObject) -> None:
