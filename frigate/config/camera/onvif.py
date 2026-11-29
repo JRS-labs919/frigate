@@ -142,6 +142,43 @@ class PtzAutotrackConfig(FrigateBaseModel):
         return weights
 
 
+class EmulatedFastMoveConfig(FrigateBaseModel):
+    velocity: float = Field(
+        gt=0.0,
+        le=1.0,
+        title="Fast velocity",
+        description="Continuous move velocity (0 to 1) used for long emulated moves. The fast rates must be measured at this velocity.",
+    )
+    pan_rate: float = Field(
+        gt=0.0,
+        title="Fast pan rate",
+        description="How far the image pans per second at the fast velocity, where 1.0 moves the frame center to the frame edge.",
+    )
+    tilt_rate: float = Field(
+        gt=0.0,
+        title="Fast tilt rate",
+        description="How far the image tilts per second at the fast velocity, where 1.0 moves the frame center to the frame edge.",
+    )
+    pan_stop_latency: float = Field(
+        default=0.0,
+        ge=0.0,
+        title="Fast pan stop latency",
+        description="Seconds the camera keeps panning after it is told to stop at the fast velocity.",
+    )
+    tilt_stop_latency: float = Field(
+        default=0.0,
+        ge=0.0,
+        title="Fast tilt stop latency",
+        description="Seconds the camera keeps tilting after it is told to stop at the fast velocity.",
+    )
+    min_distance: float = Field(
+        default=0.35,
+        gt=0.0,
+        title="Fast move distance",
+        description="Moves at least this long on an axis use the fast velocity, where 1.0 is the distance from the frame center to the frame edge.",
+    )
+
+
 class EmulatedRelativeMoveConfig(FrigateBaseModel):
     enabled: bool = Field(
         default=False,
@@ -179,6 +216,11 @@ class EmulatedRelativeMoveConfig(FrigateBaseModel):
         title="Maximum move duration",
         description="Longest time in seconds a single emulated move may run before the camera is stopped.",
     )
+    fast: EmulatedFastMoveConfig | None = Field(
+        default=None,
+        title="Fast moves",
+        description="Optional second, faster speed for long moves, so the camera catches up with objects that are far from the center.",
+    )
 
 
 class TrackingZoomConfig(FrigateBaseModel):
@@ -188,10 +230,10 @@ class TrackingZoomConfig(FrigateBaseModel):
         description="Zoom the camera's second (zoom) stream in on the tracked object during autotracking and restore it afterwards. The wide stream used for tracking is not affected.",
     )
     min: int = Field(
-        default=2000,
+        default=1000,
         ge=1000,
         title="Minimum zoom",
-        description="Widest zoom used while tracking, in camera units where 1000 is 1x.",
+        description="Widest zoom used while tracking, in camera units where 1000 is 1x. At 1000 the zoom stream shows the whole wide view, so the object can always be kept in the clip.",
     )
     max: int = Field(
         default=6000,
@@ -225,6 +267,12 @@ class TrackingZoomConfig(FrigateBaseModel):
         lt=1.0,
         title="Edge margin",
         description="Room kept between the aim point and the edge of the zoomed view, where 1.0 is the distance from the center of the wide frame to its edge. Larger values zoom out sooner when the object drifts off center.",
+    )
+    lookahead: float = Field(
+        default=1.0,
+        ge=0.0,
+        title="Movement lookahead",
+        description="Seconds of the object's current movement to allow for when choosing the zoom, so a moving object is not zoomed out of the view before the camera catches up.",
     )
 
 

@@ -21,6 +21,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from frigate.camera import PTZMetrics
 from frigate.config import FrigateConfig
+from frigate.config.camera.onvif import EmulatedFastMoveConfig
 from frigate.ptz.autotrack import ptz_moving_at_frame_time
 from frigate.ptz.onvif import OnvifController
 
@@ -294,26 +295,84 @@ class TestEmulatedRelativeMove(unittest.IsolatedAsyncioTestCase):
                     controller.cams[CAMERA].get("emulated_relative", False), enabled
                 )
 
-    async def test_move_runs_for_distance_over_rate_then_stops(self) -> None:
+    async def test_pan_and_tilt_run_one_after_the_other(self) -> None:
+        # the camera ignores the tilt of a combined command, so each axis gets
+        # its own pulse and stop; tilt goes first
         controller = _make_emulated_controller(
-            velocity=0.4, pan_rate=0.5, tilt_rate=0.25
+            velocity=0.4, pan_rate=0.5, tilt_rate=0.25, stop_latency=0.05
         )
         ptz = controller.cams[CAMERA]["ptz"]
+        velocities: list[dict] = []
+        ptz.ContinuousMove = AsyncMock(
+            side_effect=lambda request: velocities.append(request.Velocity["PanTilt"])
+        )
 
         with patch("frigate.ptz.onvif.asyncio.sleep", new=AsyncMock()) as sleep:
             await controller._move_relative(CAMERA, 0.5, -0.125, 0, 1)
 
-        # pan needs 1.0s and tilt 0.5s, so tilt runs at half velocity
-        sleep.assert_awaited_once_with(1.0)
-        velocity = controller.cams[CAMERA]["move_request"].Velocity["PanTilt"]
-        self.assertAlmostEqual(velocity["x"], 0.4)
-        self.assertAlmostEqual(velocity["y"], -0.2)
-        ptz.ContinuousMove.assert_awaited_once()
-        ptz.Stop.assert_awaited_once_with(
+        self.assertEqual(velocities, [{"x": 0, "y": -0.4}, {"x": 0.4, "y": 0}])
+        # tilt: 0.5 s less the coast, a pause, then pan: 1.0 s less the coast
+        waits = [call.args[0] for call in sleep.await_args_list]
+        self.assertEqual(len(waits), 3)
+        self.assertAlmostEqual(waits[0], 0.45)
+        self.assertAlmostEqual(waits[1], 0.05 + 0.1)
+        self.assertAlmostEqual(waits[2], 0.95)
+        self.assertEqual(ptz.Stop.await_count, 2)
+        ptz.Stop.assert_awaited_with(
             {"ProfileToken": "profile_1", "PanTilt": True, "Zoom": False}
         )
         ptz.RelativeMove.assert_not_awaited()
         self.assertFalse(controller.cams[CAMERA]["active"])
+
+    async def test_tilt_goes_first_even_when_the_pan_is_longer(self) -> None:
+        controller = _make_emulated_controller(velocity=0.4)
+        velocities: list[dict] = []
+        controller.cams[CAMERA]["ptz"].ContinuousMove = AsyncMock(
+            side_effect=lambda request: velocities.append(request.Velocity["PanTilt"])
+        )
+
+        with patch("frigate.ptz.onvif.asyncio.sleep", new=AsyncMock()):
+            await controller._move_relative(CAMERA, -0.5, -0.1, 0, 1)
+
+        self.assertEqual(velocities, [{"x": 0, "y": -0.4}, {"x": -0.4, "y": 0}])
+
+    async def test_tiny_axis_is_skipped(self) -> None:
+        controller = _make_emulated_controller(velocity=0.4)
+        ptz = controller.cams[CAMERA]["ptz"]
+
+        with patch("frigate.ptz.onvif.asyncio.sleep", new=AsyncMock()) as sleep:
+            await controller._move_relative(CAMERA, 0.3, -0.004, 0, 1)
+
+        ptz.ContinuousMove.assert_awaited_once()
+        sleep.assert_awaited_once()
+
+    async def test_long_moves_use_the_fast_speed(self) -> None:
+        controller = _make_emulated_controller(
+            velocity=0.35, pan_rate=0.5, tilt_rate=0.5
+        )
+        controller.config.cameras[
+            CAMERA
+        ].onvif.emulated_relative_move.fast = EmulatedFastMoveConfig(
+            velocity=0.5,
+            pan_rate=0.8,
+            tilt_rate=1.3,
+            pan_stop_latency=0.17,
+            tilt_stop_latency=0.085,
+            min_distance=0.35,
+        )
+        velocities: list[dict] = []
+        controller.cams[CAMERA]["ptz"].ContinuousMove = AsyncMock(
+            side_effect=lambda request: velocities.append(request.Velocity["PanTilt"])
+        )
+
+        with patch("frigate.ptz.onvif.asyncio.sleep", new=AsyncMock()) as sleep:
+            await controller._move_relative(CAMERA, 0.2, -0.52, 0, 1)
+
+        # the long tilt is fast, the short pan keeps the normal speed
+        self.assertEqual(velocities, [{"x": 0, "y": -0.5}, {"x": 0.35, "y": 0}])
+        waits = [call.args[0] for call in sleep.await_args_list]
+        self.assertAlmostEqual(waits[0], 0.52 / 1.3 - 0.085)
+        self.assertAlmostEqual(waits[2], 0.4)
 
     async def test_move_duration_is_capped(self) -> None:
         controller = _make_emulated_controller(pan_rate=0.1, max_duration=2.0)
@@ -322,16 +381,6 @@ class TestEmulatedRelativeMove(unittest.IsolatedAsyncioTestCase):
             await controller._move_relative(CAMERA, -1.0, 0, 0, 1)
 
         sleep.assert_awaited_once_with(2.0)
-
-    async def test_stop_latency_shortens_the_move(self) -> None:
-        controller = _make_emulated_controller(pan_rate=0.5, stop_latency=0.25)
-
-        with patch("frigate.ptz.onvif.asyncio.sleep", new=AsyncMock()) as sleep:
-            await controller._move_relative(CAMERA, 0.5, 0, 0, 1)
-            await controller._move_relative(CAMERA, 0.05, 0, 0, 1)
-
-        # 1.0s of travel less the coast, and a move shorter than the coast is a tap
-        self.assertEqual([call.args[0] for call in sleep.await_args_list], [0.75, 0])
 
     async def test_zero_move_does_not_touch_the_camera(self) -> None:
         controller = _make_emulated_controller()

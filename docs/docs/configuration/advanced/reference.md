@@ -1028,7 +1028,7 @@ cameras:
           # Optional: Enable zoom control while tracking (default: shown below)
           enabled: False
           # Optional: Widest and tightest zoom used while tracking, in camera units where 1000 is 1x (default: shown below)
-          min: 2000
+          min: 1000
           max: 6000
           # Optional: Zoom to return to when tracking ends (default: the zoom the camera had when tracking began)
           # home: 2743
@@ -1038,6 +1038,8 @@ cameras:
           frame_fill: 0.7
           # Optional: Room kept between the aim point and the edge of the zoomed view (default: shown below)
           margin: 0.12
+          # Optional: Seconds of the object's movement to allow for when choosing the zoom (default: shown below)
+          lookahead: 1.0
       # Optional: Emulate FOV relative moves with timed continuous moves, for cameras (such as Reolink)
       # that only support continuous pan/tilt. This is required for autotracking on those cameras.
       emulated_relative_move:
@@ -1053,6 +1055,15 @@ cameras:
         stop_latency: 0.0
         # Optional: Longest time in seconds a single emulated move may run (default: shown below)
         max_duration: 3.0
+        # Optional: A second, faster speed for long moves. Rates and latencies must be measured
+        # at this velocity. Moves of at least min_distance on an axis use it.
+        # fast:
+        #   velocity: 0.5
+        #   pan_rate: 0.8
+        #   tilt_rate: 1.1
+        #   pan_stop_latency: 0.17
+        #   tilt_stop_latency: 0.085
+        #   min_distance: 0.35
       # Optional: ONVIF media profile to use for PTZ control, matched by token or name. (default: shown below)
       # If not set, the first profile with valid PTZ configuration is selected automatically.
       # Use this when your camera has multiple ONVIF profiles and you need to select a specific one.

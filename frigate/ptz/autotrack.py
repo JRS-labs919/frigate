@@ -228,23 +228,36 @@ class PtzAutoTrackerThread(threading.Thread):
 TRACKING_ZOOM_MIN_CHANGE = 0.15
 # seconds between zoom commands; the camera needs about 1.3 s to settle
 TRACKING_ZOOM_IN_INTERVAL = 2.0
-TRACKING_ZOOM_OUT_INTERVAL = 0.75
+TRACKING_ZOOM_OUT_INTERVAL = 0.4
+# the most extra view the movement lookahead may ask for, in frame half widths
+TRACKING_ZOOM_MAX_LEAD = 0.5
 
 
 def tracking_zoom_target(
-    box_height: float, aim_error: float, zoom_config: TrackingZoomConfig
+    box_height: float,
+    pan_error: float,
+    tilt_error: float,
+    head_room: float,
+    lead: float,
+    zoom_config: TrackingZoomConfig,
 ) -> int:
     """Zoom position that frames the tracked object in the camera's zoom stream.
 
-    The zoom stream shows the middle 1000 / zoom of the wide frame, so two
-    limits apply: the framed part of the object should fill the wanted share of
-    the zoomed frame, and the aim point must stay inside the zoomed view with
-    some margin, which forces a zoom out when the object drifts off center.
+    The zoom stream shows the middle 1000 / zoom of the wide frame on both
+    axes, so two limits apply. The framed part of the object should fill the
+    wanted share of the zoomed frame, and the aim point, with the top of the
+    object above it and the distance the object is about to move, must stay
+    inside the zoomed view. The second limit zooms out as far as the whole wide
+    view when the camera has not caught up with the object yet.
 
     Args:
         box_height: Object height as a fraction of the wide frame height.
-        aim_error: Largest pan or tilt offset of the aim point from the center
-            of the wide frame, where 1.0 is the frame edge.
+        pan_error: Horizontal offset of the aim point from the frame center,
+            where 1.0 is the frame edge.
+        tilt_error: Vertical offset of the aim point, in the same unit.
+        head_room: Distance from the aim point up to the top of the object, in
+            the vertical unit.
+        lead: Distance the object is expected to move before the camera reacts.
         zoom_config: Zoom limits and framing.
 
     Returns:
@@ -255,7 +268,10 @@ def tracking_zoom_target(
         * zoom_config.frame_fill
         / (zoom_config.body_fraction * max(box_height, 0.01))
     )
-    error_zoom = 1000 / max(aim_error + zoom_config.margin, 0.01)
+    needed_view = (
+        max(abs(pan_error), abs(tilt_error) + head_room) + zoom_config.margin + lead
+    )
+    error_zoom = 1000 / max(needed_view, 0.01)
     upper = max(zoom_config.max, zoom_config.min)
     return int(min(max(min(size_zoom, error_zoom), zoom_config.min), upper))
 
@@ -833,6 +849,16 @@ class PtzAutoTracker:
             centroid_distance < self.tracked_object_metrics[camera]["distance"]
         )
 
+        aim_tolerance = camera_config.onvif.autotracking.aim_tolerance
+
+        if aim_tolerance is not None:
+            # the pixel distance above is far more forgiving vertically than
+            # horizontally on a wide frame, so also hold each axis on its own
+            pan_error, tilt_error = self._aim_error(camera, obj.obj_data["box"])
+
+            if max(abs(pan_error), abs(tilt_error)) >= aim_tolerance:
+                self.tracked_object_metrics[camera]["below_distance_threshold"] = False
+
     async def _process_move_queue(self, camera):
         move_queue = self.move_queues[camera]
 
@@ -1069,6 +1095,20 @@ class PtzAutoTracker:
             return aim_x, box[1] + AUTOTRACKING_HEAD_FRACTION * (box[3] - box[1])
 
         return aim_x, (box[1] + box[3]) / 2
+
+    def _aim_error(self, camera: str, box) -> tuple[float, float]:
+        """Offset of a box's aim point from the frame center on each axis.
+
+        Returns:
+            Pan and tilt offsets where 1.0 is the frame edge; right and up are
+            positive.
+        """
+        camera_config = self.config.cameras[camera]
+        aim_x, aim_y = self._aim_point(camera, box)
+        return (
+            (aim_x / camera_config.detect.width - 0.5) * 2,
+            (0.5 - aim_y / camera_config.detect.height) * 2,
+        )
 
     def _get_distance_threshold(self, camera: str, obj: TrackedObject):
         # Returns true if Euclidean distance from object to center of frame is
@@ -1521,14 +1561,13 @@ class PtzAutoTracker:
                 self.tracked_object_history[camera].append(copy.deepcopy(obj.obj_data))
                 self._calculate_tracked_object_metrics(camera, obj)
                 self._note_session_subject(camera, obj)
+                self._update_tracking_zoom(camera, obj)
 
                 if not ptz_moving_at_frame_time(
                     obj.obj_data["frame_time"],
                     self.ptz_metrics[camera].start_time.value,
                     self.ptz_metrics[camera].stop_time.value,
                 ):
-                    self._update_tracking_zoom(camera, obj)
-
                     if self.tracked_object_metrics[camera]["below_distance_threshold"]:
                         logger.debug(
                             f"{camera}: Existing object (do NOT move ptz): {obj.obj_data['id']} {obj.obj_data['box']} {obj.obj_data['frame_time']}"
@@ -1631,54 +1670,86 @@ class PtzAutoTracker:
         zoom_config = self.config.cameras[camera].onvif.reolink.tracking_zoom
 
         if zoom_config.enabled and camera not in self.tracking_zoom:
+            target = self._tracking_zoom_for(camera, obj)
             self.tracking_zoom[camera] = {
-                "current": None,
+                "current": target,
                 "home": zoom_config.home,
-                "last_command": 0.0,
+                "last_command": time.monotonic(),
             }
-            # read where the zoom is now, to restore it and to judge changes
-            future = asyncio.run_coroutine_threadsafe(
-                self.onvif.reolink_get_zoom(camera), self.onvif.loop
-            )
-            future.add_done_callback(
-                lambda done, camera=camera: self._zoom_read(camera, done)
+            asyncio.run_coroutine_threadsafe(
+                self._begin_tracking_zoom(camera, target), self.onvif.loop
             )
 
-    def _zoom_read(self, camera: str, done) -> None:
+    async def _begin_tracking_zoom(self, camera: str, target: int) -> None:
+        """Remember the zoom to restore, then frame the object straight away.
+
+        A new object is often far from the center, so the first zoom is
+        usually a zoom out that brings it into the zoom stream.
+        """
         state = self.tracking_zoom.get(camera)
 
-        if state is None or done.cancelled() or done.exception() is not None:
-            return
+        if state is not None and state["home"] is None:
+            state["home"] = await self.onvif.reolink_get_zoom(camera)
 
-        position = done.result()
+        await self.onvif.reolink_set_zoom(camera, target)
 
-        if position is None:
-            return
+    def _tracking_zoom_lead(self, camera: str) -> float:
+        """How far the aim point is about to move, from its recent movement."""
+        zoom_config = self.config.cameras[camera].onvif.reolink.tracking_zoom
+        history = self.tracked_object_history[camera]
 
-        if state["current"] is None:
-            state["current"] = position
+        if zoom_config.lookahead == 0 or len(history) < 2:
+            return 0.0
 
-        if state["home"] is None:
-            state["home"] = position
+        latest = history[-1]
+        # compare with the oldest sample of roughly the last half second
+        earlier = next(
+            (
+                entry
+                for entry in history
+                if latest["frame_time"] - entry["frame_time"] <= 0.6
+            ),
+            history[-2],
+        )
+        elapsed = latest["frame_time"] - earlier["frame_time"]
+
+        if elapsed <= 0:
+            return 0.0
+
+        pan_now, tilt_now = self._aim_error(camera, latest["box"])
+        pan_then, tilt_then = self._aim_error(camera, earlier["box"])
+        speed = max(abs(pan_now - pan_then), abs(tilt_now - tilt_then)) / elapsed
+        return min(speed * zoom_config.lookahead, TRACKING_ZOOM_MAX_LEAD)
+
+    def _tracking_zoom_for(self, camera: str, obj: TrackedObject) -> int:
+        """Zoom that frames a tracked object where it is in the wide frame now."""
+        camera_config = self.config.cameras[camera]
+        box = obj.obj_data["box"]
+        pan_error, tilt_error = self._aim_error(camera, box)
+        _, aim_y = self._aim_point(camera, box)
+        return tracking_zoom_target(
+            (box[3] - box[1]) / camera_config.detect.height,
+            pan_error,
+            tilt_error,
+            (aim_y - box[1]) / (camera_config.detect.height / 2),
+            self._tracking_zoom_lead(camera),
+            camera_config.onvif.reolink.tracking_zoom,
+        )
 
     def _update_tracking_zoom(self, camera: str, obj: TrackedObject) -> None:
-        """Zoom the camera's zoom stream to frame the tracked object."""
+        """Zoom the camera's zoom stream to frame the tracked object.
+
+        The zoom stream is centered on the wide frame, so this is valid while
+        the camera is moving too: the object is in the zoomed view exactly
+        when its offset in the wide frame is inside it.
+        """
         state = self.tracking_zoom.get(camera)
         zoom_config = self.config.cameras[camera].onvif.reolink.tracking_zoom
 
-        if state is None or not zoom_config.enabled or state["current"] is None:
+        if state is None or not zoom_config.enabled:
             return
 
-        camera_config = self.config.cameras[camera]
-        box = obj.obj_data["box"]
-        aim_x, aim_y = self._aim_point(camera, box)
-        aim_error = max(
-            abs((aim_x / camera_config.detect.width - 0.5) * 2),
-            abs((0.5 - aim_y / camera_config.detect.height) * 2),
-        )
-        target = tracking_zoom_target(
-            (box[3] - box[1]) / camera_config.detect.height, aim_error, zoom_config
-        )
+        target = self._tracking_zoom_for(camera, obj)
         current = state["current"]
 
         if abs(target - current) < TRACKING_ZOOM_MIN_CHANGE * current:

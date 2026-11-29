@@ -27,6 +27,10 @@ logger = logging.getLogger(__name__)
 
 # how long to wait before trying a failed Reolink API change again
 REOLINK_RETRY_SECONDS = 60
+# emulated moves shorter than this are within the camera's step size
+EMULATED_MIN_DISTANCE = 0.02
+# pause between the pan and the tilt part of an emulated move
+EMULATED_AXIS_SETTLE = 0.1
 
 
 class OnvifCommandEnum(str, Enum):
@@ -777,46 +781,36 @@ class OnvifController:
 
         self.cams[camera_name]["active"] = False
 
-    async def _move_relative_emulated(
-        self, camera_name: str, pan: float, tilt: float
-    ) -> None:
-        """Approximate a FOV relative move with a timed continuous move.
+    def _emulated_axis_speed(
+        self, camera_name: str, axis: str, distance: float
+    ) -> tuple[float, float, float]:
+        """Velocity, rate and stop latency for one axis of an emulated move.
 
-        Args:
-            camera_name: The camera to move.
-            pan: Pan distance from -1 to 1, where 1 moves the center to the right edge.
-            tilt: Tilt distance from -1 to 1, where 1 moves the center to the top edge.
+        Long moves use the fast speed when one is configured.
         """
         emulated = self.config.cameras[camera_name].onvif.emulated_relative_move
-        pan_time = abs(pan) / emulated.pan_rate
-        tilt_time = abs(tilt) / emulated.tilt_rate
-        move_time = max(pan_time, tilt_time)
+        fast = emulated.fast
 
-        if move_time == 0:
-            self.cams[camera_name]["active"] = False
-            return
+        if fast is not None and distance >= fast.min_distance:
+            if axis == "x":
+                return fast.velocity, fast.pan_rate, fast.pan_stop_latency
 
-        # the longer axis runs at the configured velocity and the shorter one is
-        # slowed so that both finish together
+            return fast.velocity, fast.tilt_rate, fast.tilt_stop_latency
+
+        rate = emulated.pan_rate if axis == "x" else emulated.tilt_rate
+        return emulated.velocity, rate, emulated.stop_latency
+
+    async def _emulated_pulse(
+        self, camera_name: str, velocity_x: float, velocity_y: float, duration: float
+    ) -> None:
+        """Run a continuous move for a set time and always stop it."""
         move_request = self.cams[camera_name]["move_request"]
-        move_request.Velocity = {
-            "PanTilt": {
-                "x": math.copysign(emulated.velocity * pan_time / move_time, pan),
-                "y": math.copysign(emulated.velocity * tilt_time / move_time, tilt),
-            }
-        }
+        move_request.Velocity = {"PanTilt": {"x": velocity_x, "y": velocity_y}}
         ptz = self.cams[camera_name]["ptz"]
 
         try:
             await ptz.ContinuousMove(move_request)
-            # the camera coasts for stop_latency after the stop is sent
-            await asyncio.sleep(
-                min(max(move_time - emulated.stop_latency, 0), emulated.max_duration)
-            )
-        except (Fault, ONVIFError, TransportError) as e:
-            logger.warning(
-                f"Onvif emulated relative move for {camera_name} failed: {e}"
-            )
+            await asyncio.sleep(duration)
         finally:
             # always stop, a continuous move left running would drive the camera
             # to its limit
@@ -831,6 +825,54 @@ class OnvifController:
             except (Fault, ONVIFError, TransportError) as e:
                 logger.error(f"Onvif failed to stop {camera_name}: {e}")
 
+    async def _move_relative_emulated(
+        self, camera_name: str, pan: float, tilt: float
+    ) -> None:
+        """Approximate a FOV relative move with timed continuous moves.
+
+        Tilt and pan run one after the other. Cameras this is for (Reolink)
+        ignore the tilt of a combined pan and tilt command, so a diagonal move
+        would only pan.
+
+        Args:
+            camera_name: The camera to move.
+            pan: Pan distance from -1 to 1, where 1 moves the center to the right edge.
+            tilt: Tilt distance from -1 to 1, where 1 moves the center to the top edge.
+        """
+        emulated = self.config.cameras[camera_name].onvif.emulated_relative_move
+        # tilt goes first: measured on a TrackMix, a tilt sent right after a pan
+        # falls short, while a pan after a tilt lands where it should
+        axes = [
+            (axis, distance)
+            for axis, distance in (("y", tilt), ("x", pan))
+            if abs(distance) >= EMULATED_MIN_DISTANCE
+        ]
+
+        try:
+            for index, (axis, distance) in enumerate(axes):
+                velocity, rate, latency = self._emulated_axis_speed(
+                    camera_name, axis, abs(distance)
+                )
+                signed = math.copysign(velocity, distance)
+                # the camera coasts for the latency after the stop is sent
+                duration = min(
+                    max(abs(distance) / rate - latency, 0), emulated.max_duration
+                )
+                await self._emulated_pulse(
+                    camera_name,
+                    signed if axis == "x" else 0,
+                    signed if axis == "y" else 0,
+                    duration,
+                )
+
+                if index < len(axes) - 1:
+                    # let the first axis come to rest before the second starts
+                    await asyncio.sleep(latency + EMULATED_AXIS_SETTLE)
+        except (Fault, ONVIFError, TransportError) as e:
+            logger.warning(
+                f"Onvif emulated relative move for {camera_name} failed: {e}"
+            )
+        finally:
             self.cams[camera_name]["active"] = False
 
     async def _move_to_preset(self, camera_name: str, preset: str) -> None:

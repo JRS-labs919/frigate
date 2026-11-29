@@ -171,6 +171,15 @@ class TestAutotrackAim(unittest.TestCase):
         self.assertGreater(automatic, capped)
         self.assertEqual(loose, automatic)
 
+    def test_aim_error_is_per_axis(self) -> None:
+        tracker = _aim_tracker(aim="head")
+
+        # head point at x 900, y 272 in a 1920x1080 frame
+        pan_error, tilt_error = tracker._aim_error(CAMERA, self.BOX)
+
+        self.assertAlmostEqual(pan_error, (900 / 1920 - 0.5) * 2)
+        self.assertAlmostEqual(tilt_error, (0.5 - 272 / 1080) * 2)
+
 
 if __name__ == "__main__":
     unittest.main()

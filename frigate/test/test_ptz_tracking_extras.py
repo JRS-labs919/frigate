@@ -29,29 +29,52 @@ WIDE = "wide"
 ZOOM = "zoom"
 
 
+def _zoom(
+    box_height: float,
+    pan_error: float = 0.0,
+    tilt_error: float = 0.0,
+    head_room: float = 0.0,
+    lead: float = 0.0,
+    **config: float,
+) -> int:
+    return tracking_zoom_target(
+        box_height, pan_error, tilt_error, head_room, lead, TrackingZoomConfig(**config)
+    )
+
+
 class TestTrackingZoomTarget(unittest.TestCase):
     def test_small_centered_person_gets_the_maximum_zoom(self) -> None:
-        self.assertEqual(tracking_zoom_target(0.15, 0.02, TrackingZoomConfig()), 6000)
+        self.assertEqual(_zoom(0.15, 0.02, 0.02), 6000)
 
     def test_large_person_is_framed_by_size(self) -> None:
         # head and chest (40% of a person half the frame tall) fill 70% of the view
-        self.assertEqual(tracking_zoom_target(0.5, 0.0, TrackingZoomConfig()), 3500)
+        self.assertEqual(_zoom(0.5), 3500)
 
     def test_off_center_person_forces_a_zoom_out(self) -> None:
         # the view half width is 1000 / zoom, it must cover the 0.3 error plus margin
-        target = tracking_zoom_target(0.15, 0.3, TrackingZoomConfig())
+        target = _zoom(0.15, pan_error=0.3)
 
         self.assertEqual(target, int(1000 / 0.42))
         self.assertGreater(1000 / target, 0.3)
 
-    def test_never_below_the_minimum(self) -> None:
-        self.assertEqual(tracking_zoom_target(1.0, 0.9, TrackingZoomConfig()), 2000)
+    def test_person_far_from_center_gets_the_whole_wide_view(self) -> None:
+        # as in the first real session: 0.56 to the side when tracking began
+        self.assertLess(_zoom(0.18, pan_error=-0.56), 1500)
+        self.assertEqual(_zoom(1.0, pan_error=0.9), 1000)
+
+    def test_vertical_error_counts_with_the_head_room_above_it(self) -> None:
+        sideways = _zoom(0.15, pan_error=0.2)
+        vertical = _zoom(0.15, tilt_error=-0.2, head_room=0.1)
+
+        self.assertEqual(sideways, int(1000 / 0.32))
+        self.assertEqual(vertical, int(1000 / 0.42))
+
+    def test_movement_lead_widens_the_view(self) -> None:
+        self.assertEqual(_zoom(0.15, pan_error=0.1, lead=0.3), int(1000 / 0.52))
 
     def test_limits_come_from_the_config(self) -> None:
-        zoom_config = TrackingZoomConfig(min=1000, max=4000)
-
-        self.assertEqual(tracking_zoom_target(0.1, 0.0, zoom_config), 4000)
-        self.assertEqual(tracking_zoom_target(1.0, 0.9, zoom_config), 1000)
+        self.assertEqual(_zoom(0.1, min=2000, max=4000), 4000)
+        self.assertEqual(_zoom(1.0, pan_error=0.9, min=2000, max=4000), 2000)
 
 
 class TestReolinkZoom(unittest.IsolatedAsyncioTestCase):
@@ -109,6 +132,7 @@ def _config(clips: bool = True, zoom: bool = True) -> FrigateConfig:
                         },
                         "autotracking": {
                             "enabled": True,
+                            "aim": "head",
                             "required_zones": ["zone"],
                             "clips": {"enabled": clips, "source_camera": ZOOM},
                         },
@@ -126,6 +150,7 @@ def _tracker(config: FrigateConfig) -> PtzAutoTracker:
     tracker.tracking_zoom = {}
     tracker.clip_recorders = {}
     tracker.session_subject = {}
+    tracker.tracked_object_history = {WIDE: []}
     tracker.onvif = MagicMock()
     tracker.onvif.reolink_set_zoom = AsyncMock(return_value=True)
     tracker.onvif.reolink_get_zoom = AsyncMock(return_value=2743)
@@ -138,13 +163,17 @@ def _person(box: tuple[int, int, int, int], sub_label: object = None) -> MagicMo
     return obj
 
 
+# a 162 px tall person whose head is in the middle of the 1920x1080 frame
+CENTERED = (930, 521, 990, 683)
+
+
 class TestTrackingZoomControl(unittest.TestCase):
     """Zoom follows the tracked person, with limits on how often it moves."""
 
-    def _zooming_tracker(self) -> PtzAutoTracker:
+    def _zooming_tracker(self, current: int = 2743) -> PtzAutoTracker:
         tracker = _tracker(_config())
         tracker.tracking_zoom[WIDE] = {
-            "current": 2743,
+            "current": current,
             "home": 2743,
             "last_command": 0.0,
         }
@@ -156,21 +185,50 @@ class TestTrackingZoomControl(unittest.TestCase):
         with patch(
             "frigate.ptz.autotrack.asyncio.run_coroutine_threadsafe"
         ) as schedule:
-            # 162 px tall person centered on the frame
-            tracker._update_tracking_zoom(WIDE, _person((930, 459, 990, 621)))
+            tracker._update_tracking_zoom(WIDE, _person(CENTERED))
 
         schedule.assert_called_once()
         tracker.onvif.reolink_set_zoom.assert_called_once_with(WIDE, 6000)
         self.assertEqual(tracker.tracking_zoom[WIDE]["current"], 6000)
 
+    def test_zooms_out_when_the_person_is_at_the_side(self) -> None:
+        tracker = self._zooming_tracker(current=5000)
+
+        with patch("frigate.ptz.autotrack.asyncio.run_coroutine_threadsafe"):
+            # aim point 0.5 to the left of the center
+            tracker._update_tracking_zoom(WIDE, _person((450, 459, 510, 621)))
+
+        target = tracker.tracking_zoom[WIDE]["current"]
+        self.assertLess(target, 2000)
+        # the person is inside the zoomed view: its half width is 1000 / zoom
+        self.assertGreater(1000 / target, 0.5)
+
+    def test_moving_person_gets_a_wider_view(self) -> None:
+        still = self._zooming_tracker(current=1000)
+        moving = self._zooming_tracker(current=1000)
+        box = (1100, 459, 1160, 621)
+        # 0.25 of the half width in half a second
+        moving.tracked_object_history[WIDE] = [
+            {"box": (860, 459, 920, 621), "frame_time": 100.0},
+            {"box": box, "frame_time": 100.5},
+        ]
+
+        with patch("frigate.ptz.autotrack.asyncio.run_coroutine_threadsafe"):
+            still._update_tracking_zoom(WIDE, _person(box))
+            moving._update_tracking_zoom(WIDE, _person(box))
+
+        self.assertLess(
+            moving.tracking_zoom[WIDE]["current"],
+            still.tracking_zoom[WIDE]["current"],
+        )
+
     def test_small_changes_are_ignored(self) -> None:
-        tracker = self._zooming_tracker()
-        tracker.tracking_zoom[WIDE]["current"] = 5600
+        tracker = self._zooming_tracker(current=5600)
 
         with patch(
             "frigate.ptz.autotrack.asyncio.run_coroutine_threadsafe"
         ) as schedule:
-            tracker._update_tracking_zoom(WIDE, _person((930, 459, 990, 621)))
+            tracker._update_tracking_zoom(WIDE, _person(CENTERED))
 
         schedule.assert_not_called()
 
@@ -181,42 +239,14 @@ class TestTrackingZoomControl(unittest.TestCase):
         with patch(
             "frigate.ptz.autotrack.asyncio.run_coroutine_threadsafe"
         ) as schedule:
-            tracker._update_tracking_zoom(WIDE, _person((930, 459, 990, 621)))
+            tracker._update_tracking_zoom(WIDE, _person(CENTERED))
             schedule.assert_not_called()
 
             tracker.tracking_zoom[WIDE]["last_command"] = (
                 time.monotonic() - TRACKING_ZOOM_IN_INTERVAL
             )
-            tracker._update_tracking_zoom(WIDE, _person((930, 459, 990, 621)))
+            tracker._update_tracking_zoom(WIDE, _person(CENTERED))
             schedule.assert_called_once()
-
-    def test_nothing_happens_before_the_zoom_is_known(self) -> None:
-        tracker = self._zooming_tracker()
-        tracker.tracking_zoom[WIDE]["current"] = None
-
-        with patch(
-            "frigate.ptz.autotrack.asyncio.run_coroutine_threadsafe"
-        ) as schedule:
-            tracker._update_tracking_zoom(WIDE, _person((930, 459, 990, 621)))
-
-        schedule.assert_not_called()
-
-    def test_first_reading_becomes_current_and_home(self) -> None:
-        tracker = _tracker(_config())
-        tracker.tracking_zoom[WIDE] = {
-            "current": None,
-            "home": None,
-            "last_command": 0.0,
-        }
-        done = MagicMock()
-        done.cancelled.return_value = False
-        done.exception.return_value = None
-        done.result.return_value = 2743
-
-        tracker._zoom_read(WIDE, done)
-
-        self.assertEqual(tracker.tracking_zoom[WIDE]["current"], 2743)
-        self.assertEqual(tracker.tracking_zoom[WIDE]["home"], 2743)
 
 
 class TestTrackingSession(unittest.IsolatedAsyncioTestCase):
@@ -270,15 +300,32 @@ class TestTrackingSession(unittest.IsolatedAsyncioTestCase):
 
         tracker.onvif.reolink_set_zoom.assert_not_awaited()
 
-    async def test_zoom_is_read_when_a_session_starts(self) -> None:
+    async def test_session_start_reads_the_home_zoom_then_frames_the_person(
+        self,
+    ) -> None:
         tracker = _tracker(_config(clips=False))
         tracker.onvif.loop = asyncio.get_running_loop()
 
-        tracker._start_tracking_session(WIDE, _person((0, 0, 10, 10)))
+        # a person at the left edge of the frame when tracking begins
+        tracker._start_tracking_session(WIDE, _person((100, 459, 160, 621)))
         await asyncio.sleep(0.05)
 
-        self.assertEqual(tracker.tracking_zoom[WIDE]["current"], 2743)
-        self.assertEqual(tracker.tracking_zoom[WIDE]["home"], 2743)
+        state = tracker.tracking_zoom[WIDE]
+        self.assertEqual(state["home"], 2743)
+        # wide enough to show them straight away
+        self.assertLess(state["current"], 1200)
+        tracker.onvif.reolink_set_zoom.assert_awaited_once_with(WIDE, state["current"])
+
+    async def test_configured_home_zoom_is_not_read_from_the_camera(self) -> None:
+        tracker = _tracker(_config(clips=False))
+        tracker.config.cameras[WIDE].onvif.reolink.tracking_zoom.home = 3000
+        tracker.onvif.loop = asyncio.get_running_loop()
+
+        tracker._start_tracking_session(WIDE, _person(CENTERED))
+        await asyncio.sleep(0.05)
+
+        tracker.onvif.reolink_get_zoom.assert_not_awaited()
+        self.assertEqual(tracker.tracking_zoom[WIDE]["home"], 3000)
 
 
 class TestTrackingClipFiles(unittest.TestCase):
