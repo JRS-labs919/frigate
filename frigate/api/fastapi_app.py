@@ -27,6 +27,7 @@ from frigate.api import (
     preview,
     record,
     review,
+    tracking_clips,
 )
 from frigate.api.auth import get_jwt_secret, limiter, require_admin_by_default
 from frigate.comms.dispatcher import Dispatcher
@@ -146,6 +147,7 @@ def create_fastapi_app(
     app.include_router(notification.router)
     app.include_router(export.router)
     app.include_router(event.router)
+    app.include_router(tracking_clips.router)
     app.include_router(media.router)
     app.include_router(motion_search.router)
     app.include_router(record.router)

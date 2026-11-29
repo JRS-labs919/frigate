@@ -30,6 +30,7 @@ const Chat = lazy(() => import("@/pages/Chat"));
 const Logs = lazy(() => import("@/pages/Logs"));
 const AccessDenied = lazy(() => import("@/pages/AccessDenied"));
 const Replay = lazy(() => import("@/pages/Replay"));
+const TrackingClips = lazy(() => import("@/pages/TrackingClips"));
 
 function App() {
   const { data: config } = useSWR<FrigateConfig>("config", {
@@ -102,6 +103,7 @@ function DefaultAppView() {
               <Route path="/config" element={<ConfigEditor />} />
               <Route path="/logs" element={<Logs />} />
               <Route path="/faces" element={<FaceLibrary />} />
+              <Route path="/tracking" element={<TrackingClips />} />
               <Route path="/classification" element={<Classification />} />
               <Route path="/chat" element={<Chat />} />
               <Route path="/playground" element={<UIPlayground />} />{" "}

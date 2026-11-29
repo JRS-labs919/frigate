@@ -19,6 +19,7 @@ import {
   ID_LIVE,
   ID_PLAYGROUND,
   ID_REVIEW,
+  ID_TRACKING_CLIPS,
 } from "@/hooks/use-navigation";
 
 // HUD navigation (B02 to B08, B14): the rail item is a chamfered block with an
@@ -60,6 +61,7 @@ export default function NavItem({
     [ID_EXPLORE]: t("hud.nav.explore"),
     [ID_EXPORT]: t("hud.nav.export"),
     [ID_FACE_LIBRARY]: t("hud.nav.faces"),
+    [ID_TRACKING_CLIPS]: t("hud.nav.clips"),
     [ID_CLASSIFICATION]: t("hud.nav.classify"),
     [ID_CHAT]: t("hud.nav.chat"),
     [ID_PLAYGROUND]: t("hud.nav.playground"),

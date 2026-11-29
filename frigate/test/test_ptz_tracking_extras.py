@@ -8,6 +8,7 @@ import time
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from frigate.api.tracking_clips import clip_path
 from frigate.config import FrigateConfig
 from frigate.config.camera.onvif import TrackingZoomConfig
 from frigate.ptz.autotrack import (
@@ -20,6 +21,7 @@ from frigate.ptz.tracking_clips import (
     TrackingClipRecorder,
     clip_command,
     clip_file_name,
+    list_clips,
     remove_old_clips,
 )
 
@@ -325,7 +327,9 @@ class TestTrackingClipFiles(unittest.TestCase):
 
             removed = remove_old_clips(root, 2, now)
 
-            self.assertEqual(removed, 2)
+            # one clip was removed; its leftover part file went with it
+            self.assertEqual(removed, 1)
+            self.assertFalse(os.path.exists(paths[".stale.part"]))
             self.assertFalse(os.path.exists(os.path.join(root, "2026-11-25")))
             self.assertTrue(os.path.exists(paths["kept.mp4"]))
             self.assertTrue(os.path.exists(paths["notes.txt"]))
@@ -394,6 +398,115 @@ class TestTrackingClipRecorder(unittest.TestCase):
             recorder._finish(process, started, partial, "person")
 
             self.assertEqual(os.listdir(os.path.dirname(partial)), [])
+
+
+class TestClipListing(unittest.TestCase):
+    def test_details_file_and_file_name_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            day = os.path.join(root, "2026-11-28")
+            os.makedirs(day)
+
+            for name in (
+                "18-04-41_cam_1_zoom_jake.mp4",
+                "18-04-41_cam_1_zoom_jake.jpg",
+                "22-30-01_cam_1_zoom_test_sample.mp4",
+                ".22-40-00_cam_1_zoom.part",
+            ):
+                with open(os.path.join(day, name), "wb") as clip:
+                    clip.write(b"x" * 10)
+
+            with open(os.path.join(day, "18-04-41_cam_1_zoom_jake.json"), "w") as f:
+                f.write(
+                    '{"camera": "cam_1_zoom", "subject": "Jake", '
+                    '"start_time": 100.0, "duration": 42.5, "ignored": 1}'
+                )
+
+            clips = list_clips(root, ["cam_1", "cam_1_zoom"])
+
+        self.assertEqual(len(clips), 2)
+        newest, oldest = clips
+        # no details file: camera and subject come from the name, longest camera first
+        self.assertEqual(newest["file"], "22-30-01_cam_1_zoom_test_sample.mp4")
+        self.assertEqual(newest["camera"], "cam_1_zoom")
+        self.assertEqual(newest["subject"], "test_sample")
+        self.assertFalse(newest["thumbnail"])
+        self.assertIsNone(newest["duration"])
+        self.assertEqual(oldest["subject"], "Jake")
+        self.assertEqual(oldest["duration"], 42.5)
+        self.assertTrue(oldest["thumbnail"])
+        self.assertEqual(oldest["size"], 10)
+        self.assertNotIn("ignored", oldest)
+
+    def test_missing_folder_lists_nothing(self) -> None:
+        self.assertEqual(list_clips("/nonexistent/tracking_clips", []), [])
+
+
+class TestClipPath(unittest.TestCase):
+    ROOT = "/media/frigate/tracking_clips"
+
+    def test_valid_clip_and_thumbnail(self) -> None:
+        self.assertEqual(
+            clip_path("2026-11-28", "18-04-41_cam_1_zoom_jake.mp4", self.ROOT),
+            f"{self.ROOT}/2026-11-28/18-04-41_cam_1_zoom_jake.mp4",
+        )
+        self.assertIsNotNone(clip_path("2026-11-28", "a.jpg", self.ROOT))
+
+    def test_rejects_anything_outside_the_folder_or_of_another_type(self) -> None:
+        for day, name in (
+            ("..", "a.mp4"),
+            ("2026-11-28", "../../config/config.yml"),
+            ("2026-11-28", "..%2Fa.mp4/x.mp4"),
+            ("2026-11-28", "a.json"),
+            ("2026-11-28", ".hidden.mp4"),
+            ("2026-11-28/..", "a.mp4"),
+            ("20261128", "a.mp4"),
+        ):
+            with self.subTest(day=day, name=name):
+                self.assertIsNone(clip_path(day, name, self.ROOT))
+
+
+class TestClipFinalize(unittest.TestCase):
+    def test_finished_clip_gets_details_and_falls_back_when_remux_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            recorder = TrackingClipRecorder(
+                "ffmpeg", "rtsp://x/zoom", ZOOM, 2, 180, True, root, "ffprobe"
+            )
+            started = datetime.datetime(2026, 11, 28, 18, 4, 41)
+            partial = os.path.join(root, ".clip.part")
+
+            with open(partial, "wb") as clip:
+                clip.write(b"x" * 60_000)
+
+            process = MagicMock()
+            process.poll.return_value = 0
+            failed = MagicMock(returncode=1, stdout="")
+
+            with patch("frigate.ptz.tracking_clips.sp.run", return_value=failed):
+                recorder._finish(process, started, partial, "Jake")
+
+            final = os.path.join(root, "18-04-41_zoom_jake.mp4")
+            self.assertTrue(os.path.exists(final))
+            self.assertFalse(os.path.exists(partial))
+
+            with open(os.path.join(root, "18-04-41_zoom_jake.json")) as details:
+                self.assertIn('"subject": "Jake"', details.read())
+
+    def test_hevc_is_tagged_for_browsers(self) -> None:
+        recorder = TrackingClipRecorder(
+            "ffmpeg", "rtsp://x/zoom", ZOOM, 2, 180, True, "/tmp", "ffprobe"
+        )
+        commands: list[list[str]] = []
+
+        def run(command: list[str], **_: object) -> MagicMock:
+            commands.append(command)
+            return MagicMock(returncode=1, stdout="hevc\n")
+
+        with patch("frigate.ptz.tracking_clips.sp.run", side_effect=run):
+            self.assertFalse(recorder._remux("/tmp/in.part", "/tmp/out.mp4"))
+
+        remux = commands[-1]
+        self.assertEqual(remux[remux.index("-tag:v") + 1], "hvc1")
+        self.assertIn("+faststart", remux)
 
 
 if __name__ == "__main__":

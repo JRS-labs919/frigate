@@ -1,0 +1,31 @@
+{
+  "documentTitle": "Tracking Clips - Frigate",
+  "title": "Tracking Clips",
+  "description": "Zoomed clips saved while a camera was autotracking. Clips are deleted automatically after the retention period.",
+  "clipCount_one": "{{count}} clip",
+  "clipCount_other": "{{count}} clips",
+  "unknownCamera": "Unknown camera",
+  "unknownSubject": "Unknown",
+  "openClip": "Play clip of {{subject}} on {{camera}} at {{time}}",
+  "empty": {
+    "title": "No tracking clips yet",
+    "description": "A clip is saved each time a camera autotracks someone. Clips appear here when the first tracking session ends."
+  },
+  "player": {
+    "unsupported": "This browser cannot play this clip (H.265 video). Download it and open it in a video player.",
+    "duration": "Length",
+    "size": "Size",
+    "megabytes": "{{size}} MB"
+  },
+  "button": {
+    "download": "Download",
+    "delete": "Delete"
+  },
+  "delete": {
+    "title": "Delete this clip?",
+    "description": "The clip of {{subject}} from {{time}} will be deleted. This cannot be undone.",
+    "confirm": "Delete",
+    "success": "Clip deleted",
+    "error": "Could not delete the clip: {{errorMessage}}"
+  }
+}

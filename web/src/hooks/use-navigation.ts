@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { isDesktop } from "react-device-detect";
 import { FaCompactDisc, FaVideo } from "react-icons/fa";
 import { IoSearch } from "react-icons/io5";
-import { LuConstruction } from "react-icons/lu";
+import { LuClapperboard, LuConstruction } from "react-icons/lu";
 import { MdCategory, MdChat, MdVideoLibrary } from "react-icons/md";
 import { TbFaceId } from "react-icons/tb";
 import useSWR from "swr";
@@ -19,6 +19,7 @@ export const ID_PLAYGROUND = 5;
 export const ID_FACE_LIBRARY = 6;
 export const ID_CLASSIFICATION = 7;
 export const ID_CHAT = 8;
+export const ID_TRACKING_CLIPS = 9;
 
 export default function useNavigation(
   variant: "primary" | "secondary" = "primary",
@@ -34,6 +35,15 @@ export default function useNavigation(
         agent?.roles?.includes("chat"),
       ),
     [config?.genai],
+  );
+
+  // tracking clips exist only when a camera saves them
+  const hasTrackingClips = useMemo(
+    () =>
+      Object.values(config?.cameras ?? {}).some(
+        (camera) => camera.onvif?.autotracking?.clips?.enabled,
+      ),
+    [config?.cameras],
   );
 
   return useMemo(
@@ -84,6 +94,14 @@ export default function useNavigation(
           enabled: isDesktop && config?.face_recognition.enabled && isAdmin,
         },
         {
+          id: ID_TRACKING_CLIPS,
+          variant,
+          icon: LuClapperboard,
+          title: "menu.trackingClips",
+          url: "/tracking",
+          enabled: isDesktop && isAdmin && hasTrackingClips,
+        },
+        {
           id: ID_CLASSIFICATION,
           variant,
           icon: MdCategory,
@@ -100,6 +118,12 @@ export default function useNavigation(
           enabled: isDesktop && isAdmin && hasChatAgent,
         },
       ] as NavData[],
-    [config?.face_recognition?.enabled, hasChatAgent, variant, isAdmin],
+    [
+      config?.face_recognition?.enabled,
+      hasChatAgent,
+      hasTrackingClips,
+      variant,
+      isAdmin,
+    ],
   );
 }

@@ -61,6 +61,7 @@ i18n
       "views/search",
       "views/settings",
       "views/system",
+      "views/trackingClips",
       "config/cameras",
       "config/global",
       "config/groups",

@@ -5391,6 +5391,111 @@ paths:
       security:
         - frigateAdminAuth: []
       x-required-role: admin
+  /tracking_clips:
+    get:
+      tags:
+        - Media
+      summary: List tracking clips
+      description: |-
+        **Access:** Admin role required.
+
+        Returns the clips saved for autotracking sessions, newest first.
+            Each item has the day folder, file name, camera, tracked subject, start time,
+            duration in seconds, size in bytes and whether a thumbnail exists.
+      operationId: get_tracking_clips_tracking_clips_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+  /tracking_clips/{day}/{file_name}:
+    get:
+      tags:
+        - Media
+      summary: Get a tracking clip or its thumbnail
+      description: |-
+        **Access:** Admin role required.
+
+        Returns one tracking clip (.mp4) or its thumbnail (.jpg) from the
+            given day folder. Range requests are supported for video playback.
+      operationId: get_tracking_clip_tracking_clips__day___file_name__get
+      parameters:
+        - name: day
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Day
+        - name: file_name
+          in: path
+          required: true
+          schema:
+            type: string
+            title: File Name
+        - name: download
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+            title: Download
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
+    delete:
+      tags:
+        - Media
+      summary: Delete a tracking clip
+      description: |-
+        **Access:** Admin role required.
+
+        Deletes one tracking clip together with its thumbnail and details
+            file.
+      operationId: delete_tracking_clip_tracking_clips__day___file_name__delete
+      parameters:
+        - name: day
+          in: path
+          required: true
+          schema:
+            type: string
+            title: Day
+        - name: file_name
+          in: path
+          required: true
+          schema:
+            type: string
+            title: File Name
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+        - frigateAdminAuth: []
+      x-required-role: admin
   /{camera_name}:
     get:
       tags:

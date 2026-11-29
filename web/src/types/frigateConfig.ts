@@ -181,6 +181,11 @@ export interface CameraConfig {
   };
   onvif: {
     autotracking: {
+      clips?: {
+        enabled: boolean;
+        source_camera: string | null;
+        retain_days: number;
+      };
       calibrate_on_startup: boolean;
       enabled: boolean;
       enabled_in_config: boolean;

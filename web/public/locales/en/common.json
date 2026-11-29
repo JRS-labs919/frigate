@@ -262,6 +262,7 @@
     "uiPlayground": "UI Playground",
     "features": "Features",
     "faceLibrary": "Face Library",
+    "trackingClips": "Tracking Clips",
     "classification": "Classification",
     "chat": "Chat",
     "user": {
@@ -344,6 +345,7 @@
       "explore": "Explore",
       "export": "Export",
       "faces": "Faces",
+      "clips": "Clips",
       "classify": "Classify",
       "chat": "Chat",
       "playground": "Playground"

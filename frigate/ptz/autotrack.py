@@ -1615,6 +1615,7 @@ class PtzAutoTracker:
                 clips.retain_days,
                 clips.max_seconds,
                 clips.audio,
+                ffprobe_path=source_config.ffmpeg.ffprobe_path,
             )
 
         return self.clip_recorders[camera]
