@@ -25,6 +25,14 @@ RENDER_TIMEOUT_SECONDS = 1200
 CLIP_SUFFIXES = (".mp4", ".jpg", ".json", ".part", ".mkv")
 # follow clips are rendered one at a time
 RENDER_LOCK = threading.Lock()
+# Now and then the first video frame of an RTSP stream arrives stamped 0
+# instead of the time of day, which puts the picture and the sound of a
+# recording decades apart. This gives the first frame the time just before
+# the second one.
+FIRST_FRAME_TIME_FIX = (
+    "setts=pts=if(eq(N\\,0)\\,NEXT_PTS-0.04/TB\\,PTS)"
+    ":dts=if(eq(N\\,0)\\,NEXT_DTS-0.04/TB\\,DTS)"
+)
 
 
 def clip_command(
@@ -78,6 +86,8 @@ def recording_command(
         "-hide_banner",
         "-loglevel",
         "error",
+        # never stop to ask about a file left behind by an earlier run
+        "-y",
         "-use_wallclock_as_timestamps",
         "1",
         "-rtsp_transport",
@@ -94,7 +104,16 @@ def recording_command(
     if audio:
         command += ["-map", "0:a:0?", "-c:a", "copy"]
 
-    return command + ["-c:v", "copy", "-copyts", "-f", "matroska", output]
+    return command + [
+        "-c:v",
+        "copy",
+        "-bsf:v",
+        FIRST_FRAME_TIME_FIX,
+        "-copyts",
+        "-f",
+        "matroska",
+        output,
+    ]
 
 
 def clip_file_name(started: datetime.datetime, camera: str, subject: str) -> str:

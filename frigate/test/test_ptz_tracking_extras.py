@@ -614,6 +614,9 @@ class TestFollowClipRecorder(unittest.TestCase):
         self.assertEqual(command[command.index("-t") + 1], "90")
         self.assertIn("-copyts", command)
         self.assertNotIn("0:a:0?", command)
+        # the first frame's time is repaired, and a leftover file is overwritten
+        self.assertIn("setts=", command[command.index("-bsf:v") + 1])
+        self.assertIn("-y", command)
 
     def test_rendered_clip_replaces_the_recordings(self) -> None:
         with tempfile.TemporaryDirectory() as root:

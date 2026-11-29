@@ -48,6 +48,13 @@ class TestTiming(unittest.TestCase):
         times[:4] = times[4]
         self.assertAlmostEqual(dejitter_start(list(times), 20.0), 1000.0, delta=0.01)
 
+    def test_first_frame_stamped_zero_is_ignored(self) -> None:
+        # seen on a Reolink stream: the first frame carries 0, the rest the
+        # time of day
+        times = [0.0] + list(1795982410.6 + np.arange(1, 400) / 20)
+        self.assertEqual(estimate_fps(times), 20.0)
+        self.assertAlmostEqual(dejitter_start(times, 20.0), 1795982410.6, delta=0.01)
+
     def test_frame_rate_snaps_to_a_whole_number(self) -> None:
         times = list(5.0 + np.arange(100) / 25 + 0.003 * np.sin(np.arange(100)))
         self.assertEqual(estimate_fps(times), 25.0)

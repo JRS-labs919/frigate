@@ -56,6 +56,9 @@ HINTED_SEARCH_SECONDS = 2.0
 PATH_HINT_REACH_SECONDS = 1.0
 # recordings of one session start within seconds of each other
 MAX_START_SPREAD_SECONDS = 60.0
+# no recording is longer than this; a frame time further from the others
+# than this is not on the recording's clock
+MAX_RECORDING_SECONDS = 3600.0
 
 # where the person is expected in a frame: a box, or None when out of view
 Hint = Callable[[float], tuple[float, float, float, float] | None]
@@ -131,6 +134,20 @@ class Framing:
     valid: np.ndarray = field(default_factory=lambda: np.zeros(0, bool))
 
 
+def trusted_times(times: list[float]) -> np.ndarray:
+    """Which frame times belong to the recording's clock.
+
+    Now and then a frame, usually the first, is stamped 0 instead of the
+    time of day. Such a time lies decades from the others and is ignored.
+    """
+    values = np.asarray(times, dtype=np.float64)
+
+    if len(values) == 0:
+        return np.zeros(0, bool)
+
+    return np.abs(values - np.median(values)) < MAX_RECORDING_SECONDS
+
+
 def dejitter_start(times: list[float], fps: float) -> float:
     """Time of the first frame of a stream whose frame times jitter.
 
@@ -141,16 +158,22 @@ def dejitter_start(times: list[float], fps: float) -> float:
     if not times:
         return 0.0
 
+    trusted = trusted_times(times)
     offsets = np.asarray(times) - np.arange(len(times)) / fps
-    return float(np.median(offsets))
+    return float(np.median(offsets[trusted]))
 
 
 def estimate_fps(times: list[float]) -> float:
-    """Frame rate of a stream from its frame times."""
-    if len(times) < 3:
+    """Frame rate of a stream from its frame times, given in frame order."""
+    trusted = trusted_times(times)
+    known = np.flatnonzero(trusted)
+
+    if len(known) < 3:
         return 20.0
 
-    fps = (len(times) - 1) / max(times[-1] - times[0], 1e-6)
+    # frames between the first and the last trusted time, over the time taken
+    span = float(times[known[-1]] - times[known[0]])
+    fps = (known[-1] - known[0]) / max(span, 1e-6)
     nearest = round(fps)
 
     # cameras run at whole frame rates; recover it from a jittery measurement
@@ -901,11 +924,12 @@ def probe_source(ffprobe_path: str, path: str) -> SourceInfo:
     )
     data = json.loads(result.stdout)
     video = next(s for s in data["streams"] if s["codec_type"] == "video")
-    times = sorted(
+    # in frame order: the camera sends no frames out of order
+    times = [
         float(packet["pts_time"])
         for packet in data.get("packets", [])
         if packet.get("stream_index") == video["index"] and "pts_time" in packet
-    )
+    ]
     fps = estimate_fps(times)
 
     return SourceInfo(
