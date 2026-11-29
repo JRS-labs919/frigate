@@ -3,8 +3,8 @@ import datetime
 import json
 import logging
 import queue
-import time
 import threading
+import time
 from collections import defaultdict
 from enum import Enum
 from multiprocessing import Queue as MpQueue
