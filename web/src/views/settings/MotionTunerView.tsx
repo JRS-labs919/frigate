@@ -1,4 +1,4 @@
-import Heading from "@/components/ui/heading";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import { FrigateConfig } from "@/types/frigateConfig";
 import useSWR from "swr";
 import axios from "axios";
@@ -184,9 +184,11 @@ export default function MotionTunerView({
   return (
     <div className="flex size-full flex-col md:flex-row">
       <div className="scrollbar-container order-last mb-2 mt-2 flex h-full w-full flex-col overflow-y-auto rounded-lg border-[1px] border-secondary-foreground bg-background_alt p-2 md:order-none md:mr-3 md:mt-0 md:w-3/12">
-        <Heading as="h4" className="mb-2">
-          {t("motionDetectionTuner.title")}
-        </Heading>
+        <HudSectionHeader
+          as="h4"
+          className="mb-2"
+          label={t("motionDetectionTuner.title")}
+        />
         <div className="my-3 space-y-3 text-sm text-muted-foreground">
           <p>{t("motionDetectionTuner.desc.title")}</p>
 
@@ -297,7 +299,7 @@ export default function MotionTunerView({
               {t("button.reset", { ns: "common" })}
             </Button>
             <Button
-              variant="select"
+              variant="secondary"
               disabled={!changedValue || isLoading}
               className="flex flex-1"
               aria-label={t("button.save", { ns: "common" })}

@@ -1,4 +1,6 @@
 import { useEffect, useMemo } from "react";
+import { HudEmptyIcon } from "@/components/hud/HudDecor";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import { isDesktop, isIOS, isMobileOnly, isSafari } from "react-device-detect";
 import useSWR from "swr";
 import { useApiHost } from "@/api";
@@ -89,9 +91,11 @@ export default function ExploreView({
 
   if (eventsByLabel && Object.keys(eventsByLabel).length == 0 && !isLoading) {
     return (
-      <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center text-center">
-        <LuSearchX className="size-16" />
-        {t("noTrackedObjects")}
+      <div className="absolute left-1/2 top-1/2 isolate flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-3 text-center">
+        <HudEmptyIcon>
+          <LuSearchX className="size-10" />
+        </HudEmptyIcon>
+        <div className="hud-empty__title">{t("noTrackedObjects")}</div>
       </div>
     );
   }
@@ -147,19 +151,18 @@ function ThumbnailRow({
   };
 
   return (
-    <div className="rounded-lg bg-background_alt p-2 md:px-4">
-      <div className="flex flex-row items-center text-lg smart-capitalize">
-        {getTranslatedLabel(label, labelType)}
-        {searchResults && (
-          <span className="ml-3 text-sm text-secondary-foreground">
-            {t("trackedObjectsCount", {
-              // @ts-expect-error we know this is correct
-              count: searchResults[0].event_count,
-            })}
-          </span>
-        )}
-        {isValidating && <ActivityIndicator className="ml-2 size-4" />}
-      </div>
+    <div className="hf-bg p-2 [--hf-fill:var(--color-surface)] [--hf-line:var(--color-border)] md:px-4">
+      <HudSectionHeader
+        label={getTranslatedLabel(label, labelType)}
+        meta={
+          searchResults &&
+          t("trackedObjectsCount", {
+            // @ts-expect-error we know this is correct
+            count: searchResults[0].event_count,
+          })
+        }
+        actions={isValidating && <ActivityIndicator className="size-4" />}
+      />
       <div className="flex flex-row items-center space-x-2 py-2">
         {searchResults?.map((event) => (
           <div

@@ -542,7 +542,7 @@ export default function LiveCameraView({
               className={`flex items-center gap-2 ${isMobile ? "landscape:flex-col" : ""}`}
             >
               <Button
-                className={`flex items-center gap-2.5 rounded-lg`}
+                className="flex items-center gap-2.5"
                 aria-label={t("label.back", { ns: "common" })}
                 size="sm"
                 onClick={() => navigate(-1)}
@@ -555,7 +555,7 @@ export default function LiveCameraView({
                 )}
               </Button>
               <Button
-                className="flex items-center gap-2.5 rounded-lg"
+                className="flex items-center gap-2.5"
                 aria-label={t("history.label")}
                 size="sm"
                 onClick={() => {
@@ -583,11 +583,11 @@ export default function LiveCameraView({
             <div />
           )}
           <div
-            className={`flex flex-row items-center gap-2 *:rounded-lg ${isMobile ? "landscape:flex-col" : ""}`}
+            className={`flex flex-row items-center gap-2 ${isMobile ? "landscape:flex-col" : ""}`}
           >
             {fullscreen && (
               <Button
-                className="bg-gray-500 bg-gradient-to-br from-gray-400 to-gray-500 text-primary"
+                className="[--hf-fill:color-mix(in_srgb,var(--color-ink)_60%,transparent)]"
                 aria-label={t("label.back", { ns: "common" })}
                 size="sm"
                 onClick={() => navigate(-1)}
@@ -1152,7 +1152,8 @@ function FrigateCameraFeatures({
         <CameraFeatureToggle
           className={cn(
             "p-2 md:p-0",
-            isRecording && "animate-pulse bg-red-500 hover:bg-red-600",
+            isRecording &&
+              "animate-pulse [--hf-fill:var(--color-danger-fill)] [--hf-line:var(--color-danger-fill)]",
           )}
           variant={fullscreen ? "overlay" : "primary"}
           Icon={isRecording ? TbRecordMail : TbRecordMailOff}
@@ -1173,16 +1174,11 @@ function FrigateCameraFeatures({
         />
         {!fullscreen && (
           <DropdownMenu>
-            <DropdownMenuTrigger>
-              <div
-                className={cn(
-                  "flex flex-col items-center justify-center rounded-lg bg-secondary p-2 text-secondary-foreground md:p-0",
-                )}
-              >
-                <FaCog
-                  className={`text-secondary-foreground" size-5 md:m-[6px]`}
-                />
-              </div>
+            <DropdownMenuTrigger
+              aria-label={t("cameraSettings.title", { camera: camera.name })}
+              className="hf hf--2 hud-itog flex size-10 items-center justify-center data-[state=open]:[--hf-line:var(--color-action)]"
+            >
+              <FaCog className="size-5" aria-hidden="true" />
             </DropdownMenuTrigger>
             <DropdownMenuContent className="max-w-96">
               <div className="flex flex-col gap-5 p-4">
@@ -1378,7 +1374,7 @@ function FrigateCameraFeatures({
                               </p>
                             </div>
                             <Button
-                              className={`flex items-center gap-2.5 rounded-lg`}
+                              className="flex items-center gap-2.5"
                               aria-label={t("stream.lowBandwidth.resetStream")}
                               variant="outline"
                               size="sm"
@@ -1480,7 +1476,7 @@ function FrigateCameraFeatures({
           variant="primary"
           Icon={FaCog}
           isActive={false}
-          title={t("cameraSettings.title", { camera })}
+          title={t("cameraSettings.title", { camera: camera.name })}
         />
       </DrawerTrigger>
       <DrawerContent className="max-h-[75dvh] overflow-hidden rounded-2xl">
@@ -1734,7 +1730,7 @@ function FrigateCameraFeatures({
                           </p>
                         </div>
                         <Button
-                          className={`flex items-center gap-2.5 rounded-lg`}
+                          className="flex items-center gap-2.5"
                           aria-label={t("stream.lowBandwidth.resetStream")}
                           variant="outline"
                           size="sm"
@@ -1770,7 +1766,7 @@ function FrigateCameraFeatures({
                     className={cn(
                       "h-auto w-full whitespace-normal",
                       isRecording &&
-                        "animate-pulse bg-red-500 hover:bg-red-600",
+                        "animate-pulse [--hf-fill:var(--color-danger-fill)] [--hf-line:var(--color-danger-fill)]",
                     )}
                     disabled={debug}
                   >

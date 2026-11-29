@@ -501,7 +501,7 @@ export default function Step4Validation({
           onClick={handleSave}
           disabled={!canSave || isLoading}
           className="sm:flex-1"
-          variant="select"
+          variant="secondary"
         >
           {isLoading && <ActivityIndicator className="mr-2 size-4" />}
           {isLoading

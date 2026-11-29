@@ -38,7 +38,7 @@ export default function UploadImageDialog({
             <Button type="button" onClick={() => setOpen(false)}>
               {t("button.cancel")}
             </Button>
-            <Button variant="select" type="submit">
+            <Button variant="secondary" type="submit">
               {t("button.save")}
             </Button>
           </DialogFooter>

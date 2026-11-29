@@ -464,7 +464,7 @@ export default function Go2RtcStreamsSettingsView({
             )}
             <Button
               onClick={saveToConfig}
-              variant="select"
+              variant="secondary"
               disabled={
                 !hasChanges || isLoading || isSavingAll || hasValidationErrors
               }
@@ -608,7 +608,7 @@ function RenameStreamDialog({
             <Button>{t("button.cancel", { ns: "common" })}</Button>
           </DialogClose>
           <Button
-            variant="select"
+            variant="secondary"
             disabled={!canSubmit}
             onClick={() => onRename(streamName, newName)}
           >
@@ -688,7 +688,7 @@ function AddStreamDialog({
             <Button>{t("button.cancel", { ns: "common" })}</Button>
           </DialogClose>
           <Button
-            variant="select"
+            variant="secondary"
             disabled={!canSubmit}
             onClick={() => onAdd(name)}
           >

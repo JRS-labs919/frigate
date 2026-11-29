@@ -113,7 +113,7 @@ export default function AttributeSelectDialog({
           <Button type="button" onClick={() => setOpen(false)}>
             {t("button.cancel")}
           </Button>
-          <Button variant="select" onClick={handleSave}>
+          <Button variant="secondary" onClick={handleSave}>
             {t("button.save", { ns: "common" })}
           </Button>
         </DialogFooter>

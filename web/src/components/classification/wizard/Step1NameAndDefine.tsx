@@ -496,7 +496,7 @@ export default function Step1NameAndDefine({
         <Button
           type="button"
           onClick={form.handleSubmit(onSubmit)}
-          variant="select"
+          variant="secondary"
           className="flex items-center justify-center gap-2 sm:flex-1"
           disabled={!form.formState.isValid}
         >

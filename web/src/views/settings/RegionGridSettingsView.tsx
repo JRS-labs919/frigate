@@ -1,4 +1,4 @@
-import Heading from "@/components/ui/heading";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -59,9 +59,11 @@ export default function RegionGridSettingsView({
     <>
       <div className="flex size-full flex-col md:flex-row">
         <div className="scrollbar-container order-last mb-2 mt-2 flex h-full w-full flex-col overflow-y-auto px-2 md:order-none">
-          <Heading as="h4" className="mb-2 hidden md:block">
-            {t("maintenance.regionGrid.title")}
-          </Heading>
+          <HudSectionHeader
+            as="h4"
+            className="mb-2 hidden md:block"
+            label={t("maintenance.regionGrid.title")}
+          />
 
           <div className="max-w-6xl">
             <div className="mb-5 mt-2 flex max-w-5xl flex-col gap-2 text-sm text-muted-foreground">

@@ -171,7 +171,7 @@ export default function OptionAndInputDialog({
           </Button>
           <Button
             type="button"
-            variant="select"
+            variant="secondary"
             disabled={disableSave}
             onClick={() => void handleSave()}
           >

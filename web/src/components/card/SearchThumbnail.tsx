@@ -130,7 +130,7 @@ export default function SearchThumbnail({
               <TooltipTrigger asChild>
                 <div className="mx-3 pb-1 text-sm text-white">
                   <Chip
-                    className={`z-0 flex items-center justify-between gap-1 space-x-1 bg-gray-500 bg-gradient-to-br from-gray-400 to-gray-500 text-xs capitalize`}
+                    className={`z-0 flex items-center justify-between gap-1 space-x-1 rounded-none bg-hud-ink text-xs capitalize text-hud-ink-text`}
                     onClick={() => onClick(searchResult, false, true)}
                   >
                     {getIconForLabel(

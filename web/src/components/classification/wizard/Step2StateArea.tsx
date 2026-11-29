@@ -467,7 +467,7 @@ export default function Step2StateArea({
         <Button
           type="button"
           onClick={handleContinue}
-          variant="select"
+          variant="secondary"
           className="flex items-center justify-center gap-2 sm:flex-1"
           disabled={!canContinue}
         >

@@ -89,7 +89,7 @@ export default function SemanticSearchReindex() {
                 {t("button.cancel", { ns: "common" })}
               </AlertDialogCancel>
               <AlertDialogAction
-                className={buttonVariants({ variant: "select" })}
+                className={buttonVariants({ variant: "secondary" })}
                 onClick={async () => {
                   await onReindex();
                   setIsDialogOpen(false);

@@ -15,10 +15,10 @@ const Slider = React.forwardRef<
     )}
     {...props}
   >
-    <SliderPrimitive.Track className="relative h-2 w-full grow overflow-hidden rounded-full bg-secondary">
-      <SliderPrimitive.Range className="absolute h-full bg-primary" />
+    <SliderPrimitive.Track className="relative h-1 w-full grow overflow-hidden bg-hud-border-strong">
+      <SliderPrimitive.Range className="absolute h-full bg-selected" />
     </SliderPrimitive.Track>
-    <SliderPrimitive.Thumb className="block h-5 w-5 cursor-pointer rounded-full border-2 border-primary bg-primary ring-offset-background transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2" />
+    <SliderPrimitive.Thumb className="hud-slider-thumb block h-[22px] w-3 cursor-pointer bg-foreground transition-transform data-[disabled]:pointer-events-none data-[disabled]:opacity-45 hover:scale-y-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hud-focus" />
   </SliderPrimitive.Root>
 ));
 Slider.displayName = SliderPrimitive.Root.displayName;
@@ -35,10 +35,10 @@ const VolumeSlider = React.forwardRef<
     )}
     {...props}
   >
-    <SliderPrimitive.Track className="relative h-1 w-full grow overflow-hidden rounded-full bg-muted">
-      <SliderPrimitive.Range className="absolute h-full bg-primary data-[disabled]:opacity-20" />
+    <SliderPrimitive.Track className="relative h-1 w-full grow overflow-hidden bg-hud-border-strong">
+      <SliderPrimitive.Range className="absolute h-full bg-selected data-[disabled]:opacity-20" />
     </SliderPrimitive.Track>
-    <SliderPrimitive.Thumb className="block h-3 w-3 rounded-full bg-primary ring-primary data-[disabled]:pointer-events-none data-[disabled]:bg-muted focus:ring-primary" />
+    <SliderPrimitive.Thumb className="hud-slider-thumb block h-3.5 w-2 bg-foreground data-[disabled]:pointer-events-none data-[disabled]:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hud-focus" />
   </SliderPrimitive.Root>
 ));
 VolumeSlider.displayName = SliderPrimitive.Root.displayName;
@@ -75,11 +75,11 @@ const DualThumbSlider = React.forwardRef<
     )}
     {...props}
   >
-    <SliderPrimitive.Track className="relative h-1 w-full grow overflow-hidden rounded-full bg-selected/60">
+    <SliderPrimitive.Track className="relative h-1 w-full grow overflow-hidden rounded-full bg-hud-border-strong">
       <SliderPrimitive.Range className="absolute h-full bg-selected" />
     </SliderPrimitive.Track>
-    <SliderPrimitive.Thumb className="block size-3 cursor-col-resize rounded-full bg-selected transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50" />
-    <SliderPrimitive.Thumb className="block size-3 cursor-col-resize rounded-full bg-selected transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50" />
+    <SliderPrimitive.Thumb className="hud-slider-thumb block h-3.5 w-2.5 cursor-col-resize bg-foreground transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hud-focus" />
+    <SliderPrimitive.Thumb className="hud-slider-thumb block h-3.5 w-2.5 cursor-col-resize bg-foreground transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hud-focus" />
   </SliderPrimitive.Root>
 ));
 DualThumbSlider.displayName = SliderPrimitive.Root.displayName;

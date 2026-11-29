@@ -69,7 +69,7 @@ export default function TextEntryDialog({
             >
               {t("button.cancel")}
             </Button>
-            <Button variant="select" type="submit" disabled={isSaving}>
+            <Button variant="secondary" type="submit" disabled={isSaving}>
               {isSaving ? (
                 <div className="flex flex-row items-center gap-2">
                   <ActivityIndicator className="size-4" />

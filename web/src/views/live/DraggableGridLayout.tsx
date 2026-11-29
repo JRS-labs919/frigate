@@ -39,6 +39,7 @@ import LivePlayer from "@/components/player/LivePlayer";
 import { IoClose } from "react-icons/io5";
 import { LuLayoutDashboard, LuPencil } from "react-icons/lu";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
 import { EditGroupDialog } from "@/components/filter/CameraGroupSelector";
 import { useUserPersistedOverlayState } from "@/hooks/use-overlay-state";
 import { FaCompress, FaExpand } from "react-icons/fa";
@@ -104,7 +105,7 @@ export default function DraggableGridLayout({
   // preferred live modes per camera
 
   const [globalAutoLive] = useUserPersistence("autoLiveView", true);
-  const [displayCameraNames] = useUserPersistence("displayCameraNames", false);
+  const [displayCameraNames] = useUserPersistence("displayCameraNames", true);
 
   const { allGroupsStreamingSettings, setAllGroupsStreamingSettings } =
     useStreamingSettings();
@@ -515,14 +516,11 @@ export default function DraggableGridLayout({
       includeBirdseye !== currentIncludeBirdseye ? (
         <div className="mt-2 grid grid-cols-2 gap-2 px-2 md:gap-4 xl:grid-cols-3 3xl:grid-cols-4">
           {includeBirdseye && birdseyeConfig?.enabled && (
-            <Skeleton className="size-full rounded-lg md:rounded-2xl" />
+            <Skeleton className="size-full" />
           )}
           {cameras.map((camera) => {
             return (
-              <Skeleton
-                key={camera.name}
-                className="aspect-video size-full rounded-lg md:rounded-2xl"
-              />
+              <Skeleton key={camera.name} className="aspect-video size-full" />
             );
           })}
         </div>
@@ -570,7 +568,7 @@ export default function DraggableGridLayout({
                 className={cn(
                   isEditMode &&
                     showCircles &&
-                    "outline outline-2 outline-muted-foreground hover:cursor-grab hover:outline-4 active:cursor-grabbing",
+                    "outline outline-2 outline-hud-accent hover:cursor-grab active:cursor-grabbing",
                 )}
                 birdseyeConfig={birdseyeConfig}
                 liveMode={birdseyeConfig.restream ? "mse" : "jsmpeg"}
@@ -656,11 +654,10 @@ export default function DraggableGridLayout({
                     useWebGL={useWebGL}
                     cameraRef={cameraRef}
                     className={cn(
-                      "rounded-lg bg-black md:rounded-2xl",
                       grow,
                       isEditMode &&
                         showCircles &&
-                        "outline-2 outline-muted-foreground hover:cursor-grab hover:outline-4 active:cursor-grabbing",
+                        "hud-tile--edit hover:cursor-grab active:cursor-grabbing",
                     )}
                     windowVisible={
                       windowVisible && visibleCameras.includes(camera.name)
@@ -704,18 +701,30 @@ export default function DraggableGridLayout({
             >
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <div
-                    className="cursor-pointer rounded-lg bg-secondary text-secondary-foreground opacity-60 transition-all duration-300 hover:bg-muted hover:opacity-100"
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className={cn(
+                      "[--hf-fill:hsl(var(--background)/0.7)]",
+                      isEditMode &&
+                        "text-hud-accent [--hf-line:var(--color-accent)]",
+                    )}
+                    aria-pressed={isEditMode}
+                    aria-label={
+                      isEditMode
+                        ? t("editLayout.exitEdit")
+                        : t("editLayout.label")
+                    }
                     onClick={() =>
                       setIsEditMode((prevIsEditMode) => !prevIsEditMode)
                     }
                   >
                     {isEditMode ? (
-                      <IoClose className="size-5 md:m-[6px]" />
+                      <IoClose className="size-5" />
                     ) : (
-                      <LuLayoutDashboard className="size-5 md:m-[6px]" />
+                      <LuLayoutDashboard className="size-5" />
                     )}
-                  </div>
+                  </Button>
                 </TooltipTrigger>
                 <TooltipContent>
                   {isEditMode
@@ -728,14 +737,21 @@ export default function DraggableGridLayout({
                   {!fullscreen && isAdmin && (
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <div
-                          className="cursor-pointer rounded-lg bg-secondary text-secondary-foreground opacity-60 transition-all duration-300 hover:bg-muted hover:opacity-100"
+                        <Button
+                          variant="outline"
+                          size="icon"
+                          className="[--hf-fill:hsl(var(--background)/0.7)]"
+                          aria-label={
+                            isEditMode
+                              ? t("editLayout.exitEdit")
+                              : t("editLayout.group.label")
+                          }
                           onClick={() =>
                             setEditGroup((prevEditGroup) => !prevEditGroup)
                           }
                         >
-                          <LuPencil className="size-5 md:m-[6px]" />
-                        </div>
+                          <LuPencil className="size-5" />
+                        </Button>
                       </TooltipTrigger>
                       <TooltipContent>
                         {isEditMode
@@ -746,16 +762,23 @@ export default function DraggableGridLayout({
                   )}
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <div
-                        className="cursor-pointer rounded-lg bg-secondary text-secondary-foreground opacity-60 transition-all duration-300 hover:bg-muted hover:opacity-100"
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="[--hf-fill:hsl(var(--background)/0.7)]"
+                        aria-label={
+                          fullscreen
+                            ? t("button.exitFullscreen", { ns: "common" })
+                            : t("button.fullscreen", { ns: "common" })
+                        }
                         onClick={toggleFullscreen}
                       >
                         {fullscreen ? (
-                          <FaCompress className="size-5 md:m-[6px]" />
+                          <FaCompress className="size-5" />
                         ) : (
-                          <FaExpand className="size-5 md:m-[6px]" />
+                          <FaExpand className="size-5" />
                         )}
-                      </div>
+                      </Button>
                     </TooltipTrigger>
                     <TooltipContent>
                       {fullscreen
@@ -776,10 +799,10 @@ export default function DraggableGridLayout({
 function CornerCircles() {
   return (
     <>
-      <div className="pointer-events-none absolute left-[-4px] top-[-4px] z-50 size-3 rounded-full bg-primary-variant p-2 text-background outline-2 outline-muted" />
-      <div className="pointer-events-none absolute right-[-4px] top-[-4px] z-50 size-3 rounded-full bg-primary-variant p-2 text-background outline-2 outline-muted" />
-      <div className="pointer-events-none absolute bottom-[-4px] right-[-4px] z-50 size-3 rounded-full bg-primary-variant p-2 text-background outline-2 outline-muted" />
-      <div className="pointer-events-none absolute bottom-[-4px] left-[-4px] z-50 size-3 rounded-full bg-primary-variant p-2 text-background outline-2 outline-muted" />
+      <div className="pointer-events-none absolute left-[-4px] top-[-4px] z-50 size-3 bg-hud-accent p-1.5" />
+      <div className="pointer-events-none absolute right-[-4px] top-[-4px] z-50 size-3 bg-hud-accent p-1.5" />
+      <div className="pointer-events-none absolute bottom-[-4px] right-[-4px] z-50 size-3 bg-hud-accent p-1.5" />
+      <div className="pointer-events-none absolute bottom-[-4px] left-[-4px] z-50 size-3 bg-hud-accent p-1.5" />
     </>
   );
 }

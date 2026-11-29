@@ -1,4 +1,5 @@
 import Heading from "@/components/ui/heading";
+import { HudEmptyIcon } from "@/components/hud/HudDecor";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { FaExclamationTriangle } from "react-icons/fa";
@@ -10,12 +11,14 @@ export default function AccessDenied() {
   }, [t]);
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center text-center">
-      <FaExclamationTriangle className="mb-4 size-8" />
-      <Heading as="h2" className="mb-2">
+    <div className="relative isolate flex min-h-full flex-col items-center justify-center gap-3 overflow-hidden text-center">
+      <HudEmptyIcon>
+        <FaExclamationTriangle className="size-8 text-hud-warning" />
+      </HudEmptyIcon>
+      <Heading as="h2" className="hud-empty__title">
         {t("accessDenied.title")}
       </Heading>
-      <p className="text-primary-variant">{t("accessDenied.desc")}</p>
+      <p className="text-muted-foreground">{t("accessDenied.desc")}</p>
     </div>
   );
 }

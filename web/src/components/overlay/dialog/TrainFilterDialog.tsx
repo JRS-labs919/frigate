@@ -82,7 +82,7 @@ export default function TrainFilterDialog({
       {isDesktop && <DropdownMenuSeparator />}
       <div className="flex items-center justify-evenly p-2">
         <Button
-          variant="select"
+          variant="secondary"
           aria-label={t("button.apply", { ns: "common" })}
           onClick={() => {
             if (currentFilter != filter) {

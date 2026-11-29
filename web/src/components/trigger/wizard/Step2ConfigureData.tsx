@@ -115,7 +115,7 @@ export default function Step2ConfigureData({
           </Button>
           <Button
             type="submit"
-            variant="select"
+            variant="secondary"
             disabled={!form.formState.isValid}
             className="sm:flex-1"
           >

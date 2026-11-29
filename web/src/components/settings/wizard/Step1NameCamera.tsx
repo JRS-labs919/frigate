@@ -464,7 +464,7 @@ export default function Step1NameCamera({
           type="button"
           onClick={handleContinue}
           disabled={!isContinueButtonEnabled}
-          variant="select"
+          variant="secondary"
           className="flex items-center justify-center gap-2 sm:flex-1"
         >
           {t("button.continue", { ns: "common" })}

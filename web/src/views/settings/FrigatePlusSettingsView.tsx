@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import useSWR from "swr";
@@ -6,7 +7,6 @@ import { CheckCircle2, XCircle } from "lucide-react";
 import { LuExternalLink } from "react-icons/lu";
 import ActivityIndicator from "@/components/indicators/activity-indicator";
 import { Button } from "@/components/ui/button";
-import Heading from "@/components/ui/heading";
 import {
   SettingsGroupCard,
   SplitCardRow,
@@ -36,9 +36,11 @@ export default function FrigatePlusSettingsView(_props: SettingsPageProps) {
     <div className="flex size-full flex-col md:pr-2">
       <div className="w-full max-w-5xl space-y-6 pt-2">
         <div className="flex flex-col gap-0">
-          <Heading as="h4" className="mb-2">
-            {t("frigatePlus.title")}
-          </Heading>
+          <HudSectionHeader
+            as="h4"
+            className="mb-2"
+            label={t("frigatePlus.title")}
+          />
           <p className="text-sm text-muted-foreground">
             {t("frigatePlus.description")}
           </p>
@@ -69,7 +71,7 @@ export default function FrigatePlusSettingsView(_props: SettingsPageProps) {
               content={
                 <div className="flex items-center gap-2">
                   {config?.plus?.enabled ? (
-                    <CheckCircle2 className="h-5 w-5 text-green-500" />
+                    <CheckCircle2 className="h-5 w-5 text-success" />
                   ) : (
                     <XCircle className="h-5 w-5 text-red-500" />
                   )}
@@ -151,7 +153,7 @@ export default function FrigatePlusSettingsView(_props: SettingsPageProps) {
                               </td>
                               <td className="px-4 py-2 text-center">
                                 {camera.snapshots.enabled ? (
-                                  <CheckCircle2 className="mx-auto size-5 text-green-500" />
+                                  <CheckCircle2 className="mx-auto size-5 text-success" />
                                 ) : (
                                   <XCircle className="mx-auto size-5 text-danger" />
                                 )}

@@ -1,4 +1,5 @@
 import useSWR from "swr";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import { FrigateStats, GpuInfo, GpuStats } from "@/types/stats";
 import { startTransition, useEffect, useMemo, useState } from "react";
 import { useFrigateStats } from "@/api/ws";
@@ -660,9 +661,7 @@ export default function GeneralMetrics({
       />
 
       <div className="scrollbar-container mt-4 flex size-full flex-col overflow-y-auto">
-        <div className="text-sm font-medium text-muted-foreground">
-          {t("general.detector.title")}
-        </div>
+        <HudSectionHeader label={t("general.detector.title")} />
         <div
           className={cn(
             "mt-4 grid w-full grid-cols-1 gap-2 sm:grid-cols-3",
@@ -775,10 +774,8 @@ export default function GeneralMetrics({
           gpuSeries.length > 0 ||
           npuSeries.length > 0) && (
           <>
-            <div className="mt-4 flex items-center justify-between">
-              <div className="text-sm font-medium text-muted-foreground">
-                {hardwareType}
-              </div>
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <HudSectionHeader className="flex-1" label={hardwareType} />
               {canGetGpuInfo && (
                 <Button
                   className="cursor-pointer"
@@ -1003,9 +1000,10 @@ export default function GeneralMetrics({
           </>
         )}
 
-        <div className="mt-4 text-sm font-medium text-muted-foreground">
-          {t("general.otherProcesses.title")}
-        </div>
+        <HudSectionHeader
+          className="mt-4"
+          label={t("general.otherProcesses.title")}
+        />
         <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
           {statsHistory.length != 0 ? (
             <div className="rounded-lg bg-background_alt p-2.5 md:rounded-2xl">

@@ -86,7 +86,7 @@ export function SaveSearchDialog({
           </Button>
           <Button
             onClick={handleSave}
-            variant="select"
+            variant="secondary"
             aria-label={t("search.saveSearch.button.save.label")}
           >
             {t("button.save", { ns: "common" })}

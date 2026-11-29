@@ -32,11 +32,12 @@ export default function NewReviewData({
     <div className={className}>
       <div className="pointer-events-auto mr-[65px] mt-8 flex items-center justify-center md:mr-[115px]">
         <Button
+          variant="secondary"
           className={cn(
             hasUpdate
               ? "duration-500 animate-in slide-in-from-top"
               : "invisible",
-            "mx-auto bg-gray-400 text-center text-white",
+            "mx-auto text-center",
           )}
           aria-label={t("newReviewItems.label")}
           onClick={() => {

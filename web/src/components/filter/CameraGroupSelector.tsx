@@ -231,13 +231,13 @@ export function CameraGroupSelector({ className }: CameraGroupSelectorProps) {
     const buttons = [
       <Button
         key="default-group"
+        variant="ghost"
         className={cn(
-          "shrink-0",
-          group == "default"
-            ? "bg-blue-900 bg-opacity-60 text-selected focus:bg-blue-900 focus:bg-opacity-60"
-            : "bg-secondary text-secondary-foreground",
+          "hud-gchip h-8 w-11 shrink-0",
+          group == "default" && "is-selected",
         )}
         aria-label={t("menu.live.allCameras", { ns: "common" })}
+        aria-pressed={group == "default"}
         size="sm"
         onClick={() => {
           if (group) {
@@ -251,21 +251,23 @@ export function CameraGroupSelector({ className }: CameraGroupSelectorProps) {
       ...groups.map(([name, config]) => (
         <Button
           key={name}
+          variant="ghost"
           className={cn(
-            "shrink-0",
-            group == name
-              ? "bg-blue-900 bg-opacity-60 text-selected focus:bg-blue-900 focus:bg-opacity-60"
-              : "bg-secondary text-secondary-foreground",
+            "hud-gchip h-8 w-11 shrink-0",
+            group == name && "is-selected",
           )}
           aria-label={t("group.label")}
+          aria-pressed={group == name}
           size="sm"
           onClick={() => {
             setGroup(name, group != "default");
             afterSelect?.();
           }}
         >
-          {config && config.icon && isValidIconName(config.icon) && (
+          {config && config.icon && isValidIconName(config.icon) ? (
             <IconRenderer icon={LuIcons[config.icon]} className="size-5" />
+          ) : (
+            <GroupAbbreviation name={name} />
           )}
         </Button>
       )),
@@ -275,7 +277,8 @@ export function CameraGroupSelector({ className }: CameraGroupSelectorProps) {
       buttons.push(
         <Button
           key="add-group"
-          className="shrink-0 bg-secondary text-muted-foreground"
+          variant="ghost"
+          className="hud-gchip hud-gchip--add h-8 w-11 shrink-0"
           aria-label={t("group.add")}
           size="sm"
           onClick={() => {
@@ -305,19 +308,20 @@ export function CameraGroupSelector({ className }: CameraGroupSelectorProps) {
       {isDesktop ? (
         <div
           className={cn(
-            "flex flex-col items-center justify-start gap-2",
+            "hud-rail__groups flex flex-col items-center justify-start py-1",
             className,
           )}
         >
           <Tooltip open={tooltip == "default"}>
             <TooltipTrigger asChild>
               <Button
-                className={
-                  group == "default"
-                    ? "bg-blue-900 bg-opacity-60 text-selected focus:bg-blue-900 focus:bg-opacity-60"
-                    : "bg-secondary text-secondary-foreground focus:bg-secondary focus:text-secondary-foreground"
-                }
+                variant="ghost"
+                className={cn(
+                  "hud-gchip h-7 w-11",
+                  group == "default" && "is-selected",
+                )}
                 aria-label={t("menu.live.allCameras", { ns: "common" })}
+                aria-pressed={group == "default"}
                 size="xs"
                 onClick={() => (group ? setGroup("default", true) : null)}
                 onMouseEnter={() => showTooltip("default")}
@@ -337,22 +341,25 @@ export function CameraGroupSelector({ className }: CameraGroupSelectorProps) {
               <Tooltip key={name} open={tooltip == name}>
                 <TooltipTrigger asChild>
                   <Button
-                    className={
-                      group == name
-                        ? "bg-blue-900 bg-opacity-60 text-selected focus:bg-blue-900 focus:bg-opacity-60"
-                        : "bg-secondary text-secondary-foreground"
-                    }
+                    variant="ghost"
+                    className={cn(
+                      "hud-gchip h-7 w-11",
+                      group == name && "is-selected",
+                    )}
                     aria-label={t("group.label")}
+                    aria-pressed={group == name}
                     size="xs"
                     onClick={() => setGroup(name, group != "default")}
                     onMouseEnter={() => showTooltip(name)}
                     onMouseLeave={() => showTooltip(undefined)}
                   >
-                    {config && config.icon && isValidIconName(config.icon) && (
+                    {config && config.icon && isValidIconName(config.icon) ? (
                       <IconRenderer
                         icon={LuIcons[config.icon]}
                         className="size-4"
                       />
+                    ) : (
+                      <GroupAbbreviation name={name} />
                     )}
                   </Button>
                 </TooltipTrigger>
@@ -369,7 +376,8 @@ export function CameraGroupSelector({ className }: CameraGroupSelectorProps) {
             <Tooltip open={tooltip == "edit"}>
               <TooltipTrigger asChild>
                 <Button
-                  className="bg-secondary text-muted-foreground"
+                  variant="ghost"
+                  className="hud-gchip hud-gchip--add h-7 w-11"
                   aria-label={t("group.editGroups")}
                   size="xs"
                   onClick={() => setAddGroup(true)}
@@ -392,7 +400,7 @@ export function CameraGroupSelector({ className }: CameraGroupSelectorProps) {
           ref={wrapperRef}
           className={cn("flex min-w-0 items-center gap-1", className)}
         >
-          <div className="flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap">
+          <div className="-my-1 flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap px-1 py-1">
             {visibleCount == null
               ? groupButtons()
               : groupButtons().slice(0, visibleCount)}
@@ -1203,7 +1211,7 @@ export function CameraGroupEdit({
             {t("button.cancel", { ns: "common" })}
           </Button>
           <Button
-            variant="select"
+            variant="secondary"
             disabled={isLoading}
             aria-label={t("button.save", { ns: "common" })}
             type="submit"
@@ -1220,5 +1228,18 @@ export function CameraGroupEdit({
         </DialogFooter>
       </form>
     </Form>
+  );
+}
+
+// HUD chip fallback (H01): a group without a usable icon shows the first two
+// letters of its name in mono caps; the full name stays in the tooltip
+function GroupAbbreviation({ name }: { name: string }) {
+  return (
+    <span
+      className="font-mono text-[11px] font-semibold uppercase tracking-[0.04em]"
+      aria-hidden="true"
+    >
+      {name.replace(/[^\p{L}\p{N}]/gu, "").slice(0, 2) || name.slice(0, 2)}
+    </span>
   );
 }

@@ -1,4 +1,4 @@
-import Heading from "@/components/ui/heading";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import {
   useCallback,
   useContext,
@@ -240,9 +240,11 @@ export default function CameraManagementView({
     <>
       <div className="flex size-full space-y-6">
         <div className="scrollbar-container flex-1 overflow-y-auto pb-2">
-          <Heading as="h4" className="mb-2">
-            {t("cameraManagement.title")}
-          </Heading>
+          <HudSectionHeader
+            as="h4"
+            className="mb-2"
+            label={t("cameraManagement.title")}
+          />
           <p className="mb-6 max-w-5xl text-sm text-muted-foreground">
             {t("cameraManagement.description")}
           </p>
@@ -250,7 +252,7 @@ export default function CameraManagementView({
           <div className="w-full max-w-5xl space-y-6">
             <div className="flex gap-2">
               <Button
-                variant="select"
+                variant="secondary"
                 onClick={() => setShowWizard(true)}
                 className="mb-2 flex max-w-48 items-center gap-2"
               >
@@ -280,7 +282,7 @@ export default function CameraManagementView({
                   </p>
                 </div>
                 <Button
-                  variant="select"
+                  variant="secondary"
                   onClick={() => setShowCloneDialog(true)}
                   className="flex max-w-48 items-center gap-2"
                 >
@@ -1017,7 +1019,7 @@ function CameraDetailsEditor({
                 >
                   {t("button.cancel", { ns: "common" })}
                 </Button>
-                <Button variant="select" type="submit" disabled={isSaving}>
+                <Button variant="secondary" type="submit" disabled={isSaving}>
                   {isSaving ? (
                     <div className="flex flex-row items-center gap-2">
                       <ActivityIndicator className="size-4" />

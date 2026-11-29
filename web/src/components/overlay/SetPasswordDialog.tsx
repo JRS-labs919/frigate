@@ -356,15 +356,15 @@ export default function SetPasswordDialog({
                         <ul className="space-y-1">
                           <li className="flex items-center gap-2 text-xs">
                             {requirements.length ? (
-                              <LuCheck className="size-3.5 text-green-500" />
+                              <LuCheck className="size-3.5 text-success" />
                             ) : (
-                              <LuX className="size-3.5 text-red-500" />
+                              <LuX className="size-3.5 text-danger" />
                             )}
                             <span
                               className={
                                 requirements.length
-                                  ? "text-green-600"
-                                  : "text-red-600"
+                                  ? "text-success"
+                                  : "text-danger"
                               }
                             >
                               {t(
@@ -432,8 +432,8 @@ export default function SetPasswordDialog({
                     confirmPassword &&
                     password === confirmPassword && (
                       <div className="mt-1 flex items-center gap-1.5 text-xs">
-                        <LuCheck className="size-3.5 text-green-500" />
-                        <span className="text-green-600">
+                        <LuCheck className="size-3.5 text-success" />
+                        <span className="text-success">
                           {t("users.dialog.form.password.match")}
                         </span>
                       </div>
@@ -460,7 +460,7 @@ export default function SetPasswordDialog({
                 {t("button.cancel", { ns: "common" })}
               </Button>
               <Button
-                variant="select"
+                variant="secondary"
                 aria-label={t("button.save", { ns: "common" })}
                 type="submit"
                 disabled={isLoading || !form.formState.isValid}

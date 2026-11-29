@@ -1313,7 +1313,7 @@ export function ExportContent({
         {activeTab === "export" ? (
           <Button
             aria-label={t("export.selectOrExport")}
-            variant="select"
+            variant="secondary"
             disabled={isStartingExport}
             onClick={async () => {
               if (selectedOption == "timeline") {
@@ -1340,7 +1340,7 @@ export function ExportContent({
             aria-label={t("export.multiCamera.exportButton", {
               count: selectedCameraCount,
             })}
-            variant="select"
+            variant="secondary"
             disabled={!canStartBatchExport}
             onClick={() => void startBatchExport()}
           >

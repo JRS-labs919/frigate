@@ -1,4 +1,5 @@
 import { useTheme } from "@/context/theme-provider";
+import { useHudColors } from "@/hooks/use-hud-colors";
 import { generateColors } from "@/utils/colorUtil";
 import { useCallback, useEffect, useMemo } from "react";
 import Chart from "react-apexcharts";
@@ -47,6 +48,7 @@ export function CombinedStorageGraph({
   const { t } = useTranslation(["views/system"]);
 
   const { theme, systemTheme } = useTheme();
+  const hud = useHudColors();
 
   const entities = Object.keys(cameraStorage);
   const colors = generateColors(entities.length);
@@ -67,7 +69,7 @@ export function CombinedStorageGraph({
     ],
     usage: totalStorage.used - totalStorage.camera,
     bandwidth: 0,
-    color: (systemTheme || theme) == "dark" ? "#606060" : "#D5D5D5",
+    color: hud.borderStrong,
   });
   series.push({
     name: "Unused",
@@ -76,14 +78,14 @@ export function CombinedStorageGraph({
     ],
     usage: totalStorage.total - totalStorage.used,
     bandwidth: 0,
-    color: (systemTheme || theme) == "dark" ? "#404040" : "#E5E5E5",
+    color: hud.border,
   });
 
   const options = useMemo(() => {
     return {
       chart: {
         id: graphId,
-        background: (systemTheme || theme) == "dark" ? "#404040" : "#E5E5E5",
+        background: hud.border,
         selection: {
           enabled: false,
         },
@@ -164,7 +166,7 @@ export function CombinedStorageGraph({
         max: 100,
       },
     } as ApexCharts.ApexOptions;
-  }, [graphId, systemTheme, theme, series]);
+  }, [graphId, systemTheme, theme, series, hud]);
 
   useEffect(() => {
     ApexCharts.exec(graphId, "updateOptions", options, true, true);

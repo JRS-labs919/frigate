@@ -286,7 +286,7 @@ function ShowReviewFilter({
   );
   return (
     <>
-      <div className="hidden h-9 cursor-pointer items-center justify-start rounded-md bg-secondary p-2 text-sm hover:bg-secondary/80 md:flex">
+      <div className="hf hf--2 hud-btn hud-btn--outline hidden h-8 cursor-pointer items-center justify-start p-2 text-sm md:flex">
         <Switch
           id="reviewed"
           checked={showReviewedSwitch}
@@ -617,7 +617,7 @@ export function GeneralFilterContent({
       <div className="flex items-center justify-evenly p-2">
         <Button
           aria-label={t("button.apply", { ns: "common" })}
-          variant="select"
+          variant="secondary"
           onClick={() => {
             onApply();
             onClose();
@@ -652,7 +652,7 @@ function ShowMotionOnlyButton({
 
   return (
     <>
-      <div className="mx-1 hidden h-9 cursor-pointer items-center justify-center whitespace-nowrap rounded-md bg-secondary px-3 text-sm text-primary hover:bg-secondary/80 md:inline-flex">
+      <div className="hf hf--2 hud-btn hud-btn--outline mx-1 hidden h-8 cursor-pointer items-center justify-center whitespace-nowrap px-3 text-sm text-primary md:inline-flex">
         <Switch
           className="ml-1"
           id="collapse-motion"

@@ -495,7 +495,7 @@ export default function MotionSearchDialog({
 
               <Button
                 className="w-full"
-                variant="select"
+                variant="secondary"
                 onClick={onStartSearch}
                 disabled={!canStartSearch || isSearching}
               >

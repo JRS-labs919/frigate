@@ -559,7 +559,7 @@ export default function Step3ChooseExamples({
               {t("wizard.step3.training.description")}
             </p>
           </div>
-          <Button onClick={onClose} variant="select" className="mt-4">
+          <Button onClick={onClose} variant="secondary" className="mt-4">
             {t("button.close", { ns: "common" })}
           </Button>
         </div>
@@ -639,7 +639,7 @@ export default function Step3ChooseExamples({
                 <p className="text-muted-foreground">
                   {t("wizard.step3.noImages")}
                 </p>
-                <Button onClick={generateExamples} variant="select">
+                <Button onClick={generateExamples} variant="secondary">
                   {t("wizard.step3.retryGenerate")}
                 </Button>
               </div>
@@ -686,7 +686,7 @@ export default function Step3ChooseExamples({
           <p className="text-sm text-destructive">
             {t("wizard.step3.errors.generationFailed")}
           </p>
-          <Button onClick={generateExamples} variant="select">
+          <Button onClick={generateExamples} variant="secondary">
             {t("wizard.step3.retryGenerate")}
           </Button>
         </div>
@@ -704,7 +704,7 @@ export default function Step3ChooseExamples({
                 ? handleContinue
                 : handleContinueClassification
             }
-            variant="select"
+            variant="secondary"
             className="flex items-center justify-center gap-2 sm:flex-1"
             disabled={!hasGenerated || isGenerating || isProcessing}
           >

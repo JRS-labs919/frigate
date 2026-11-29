@@ -1,4 +1,4 @@
-import { useTheme } from "@/context/theme-provider";
+import { useHudColors } from "@/hooks/use-hud-colors";
 import { useEffect, useMemo } from "react";
 import Chart from "react-apexcharts";
 import { getUnitSize } from "@/utils/storageUtil";
@@ -9,13 +9,13 @@ type StorageGraphProps = {
   total: number;
 };
 export function StorageGraph({ graphId, used, total }: StorageGraphProps) {
-  const { theme, systemTheme } = useTheme();
+  const hud = useHudColors();
 
   const options = useMemo(() => {
     return {
       chart: {
         id: graphId,
-        background: (systemTheme || theme) == "dark" ? "#404040" : "#E5E5E5",
+        background: hud.border,
         selection: {
           enabled: false,
         },
@@ -78,7 +78,7 @@ export function StorageGraph({ graphId, used, total }: StorageGraphProps) {
         max: 100,
       },
     } as ApexCharts.ApexOptions;
-  }, [graphId, systemTheme, theme]);
+  }, [graphId, hud]);
 
   useEffect(() => {
     ApexCharts.exec(graphId, "updateOptions", options, true, true);

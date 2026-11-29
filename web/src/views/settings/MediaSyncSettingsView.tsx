@@ -1,4 +1,4 @@
-import Heading from "@/components/ui/heading";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -107,9 +107,11 @@ export default function MediaSyncSettingsView() {
         <div className="scrollbar-container order-last mb-2 mt-2 flex h-full w-full flex-col overflow-y-auto px-2 md:order-none">
           <div className="grid w-full grid-cols-1 gap-4 md:grid-cols-2">
             <div className="col-span-1">
-              <Heading as="h4" className="mb-2 hidden md:block">
-                {t("maintenance.sync.title")}
-              </Heading>
+              <HudSectionHeader
+                as="h4"
+                className="mb-2 hidden md:block"
+                label={t("maintenance.sync.title")}
+              />
               <div className="max-w-6xl">
                 <div className="mb-5 mt-2 flex max-w-5xl flex-col gap-2 text-sm text-muted-foreground">
                   <p>{t("maintenance.sync.desc")}</p>
@@ -265,13 +267,15 @@ export default function MediaSyncSettingsView() {
               <div className="mt-4 gap-2 space-y-3 md:mt-8">
                 <Separator className="my-2 flex bg-secondary md:hidden" />
                 <div className="flex flex-row items-center justify-between rounded-lg bg-card p-3 md:mr-2">
-                  <Heading as="h4" className="my-2">
-                    {t("maintenance.sync.currentStatus")}
-                  </Heading>
+                  <HudSectionHeader
+                    as="h4"
+                    className="my-2"
+                    label={t("maintenance.sync.currentStatus")}
+                  />
                   <div
                     className={cn(
                       "flex flex-row items-center gap-2",
-                      currentJob?.status === "success" && "text-green-500",
+                      currentJob?.status === "success" && "text-success",
                       currentJob?.status === "failed" && "text-destructive",
                     )}
                   >

@@ -742,7 +742,7 @@ export default function Step3StreamConfig({
             type="button"
             onClick={() => onNext?.()}
             disabled={!canProceed || testingStreams.size > 0}
-            variant="select"
+            variant="secondary"
             className="sm:flex-1"
           >
             {t("button.next", { ns: "common" })}

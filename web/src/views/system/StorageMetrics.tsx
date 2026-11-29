@@ -1,4 +1,5 @@
 import { CombinedStorageGraph } from "@/components/graph/CombinedStorageGraph";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import { StorageGraph } from "@/components/graph/StorageGraph";
 import { FrigateStats } from "@/types/stats";
 import { useEffect, useMemo } from "react";
@@ -138,9 +139,7 @@ export default function StorageMetrics({
 
   return (
     <div className="scrollbar-container mt-4 flex size-full flex-col overflow-y-auto">
-      <div className="text-sm font-medium text-muted-foreground">
-        {t("storage.overview")}
-      </div>
+      <HudSectionHeader label={t("storage.overview")} />
       <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div className="flex-col rounded-lg bg-background_alt p-2.5 md:rounded-2xl">
           <div className="mb-5 flex flex-row items-center justify-between">
@@ -261,9 +260,10 @@ export default function StorageMetrics({
           />
         </div>
       </div>
-      <div className="mt-4 text-sm font-medium text-muted-foreground">
-        {t("storage.cameraStorage.title")}
-      </div>
+      <HudSectionHeader
+        className="mt-4"
+        label={t("storage.cameraStorage.title")}
+      />
       <div className="mt-4 bg-background_alt p-2.5 md:rounded-2xl">
         <CombinedStorageGraph
           graphId={`single-storage`}

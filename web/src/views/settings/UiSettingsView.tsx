@@ -1,4 +1,5 @@
 import { Label } from "@/components/ui/label";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import { Switch } from "@/components/ui/switch";
 import { ReactNode, useCallback, useContext, useEffect } from "react";
 import { toast } from "sonner";
@@ -25,7 +26,6 @@ import {
   DESCRIPTION_CLASS_NAME,
   CONTROL_COLUMN_CLASS_NAME,
 } from "@/components/card/SettingsGroupCard";
-import Heading from "@/components/ui/heading";
 
 const WEEK_STARTS_ON = ["Sunday", "Monday"];
 
@@ -175,7 +175,7 @@ export default function UiSettingsView() {
   const [autoLive, setAutoLive] = useUserPersistence("autoLiveView", true);
   const [cameraNames, setCameraName] = useUserPersistence(
     "displayCameraNames",
-    false,
+    true,
   );
   const [playbackRate, setPlaybackRate] = useUserPersistence("playbackRate", 1);
   const [weekStartsOn, setWeekStartsOn] = useUserPersistence("weekStartsOn", 0);
@@ -212,9 +212,7 @@ export default function UiSettingsView() {
   return (
     <div className="flex size-full flex-col">
       <div className="scrollbar-container mb-2 mt-2 flex h-full w-full flex-col overflow-y-auto pb-2">
-        <Heading as="h4" className="mb-3">
-          {t("general.title")}
-        </Heading>
+        <HudSectionHeader as="h4" className="mb-3" label={t("general.title")} />
         <div className="w-full max-w-5xl space-y-6">
           <SettingsGroupCard title={t("general.liveDashboard.title")}>
             <div className="space-y-6">

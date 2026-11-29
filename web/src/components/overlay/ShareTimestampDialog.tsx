@@ -206,7 +206,7 @@ export function ShareTimestampContent({
           </Button>
         )}
         <Button
-          variant="select"
+          variant="secondary"
           onClick={() => onShareTimestamp(Math.floor(selectedTimestamp))}
         >
           {t("recording.shareTimestamp.button", { ns: "components/dialog" })}

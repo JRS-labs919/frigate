@@ -346,7 +346,7 @@ export default function MultiExportDialog({
         {t("button.cancel", { ns: "common" })}
       </Button>
       <Button
-        variant="select"
+        variant="secondary"
         onClick={handleSubmit}
         disabled={!canSubmit}
         aria-label={t("export.multi.exportButton", { count: count })}

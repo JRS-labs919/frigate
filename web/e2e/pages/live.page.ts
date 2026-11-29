@@ -31,18 +31,14 @@ export class LivePage extends BasePage {
 
   /** All CameraFeatureToggle elements (active + inactive). */
   get featureToggles(): Locator {
-    // Use div selector to exclude NavItem anchor elements that share the same classes.
-    return this.page.locator(
-      "div.flex.flex-col.items-center.justify-center.bg-selected, div.flex.flex-col.items-center.justify-center.bg-secondary",
-    );
+    // CameraFeatureToggle buttons carry data-feature-toggle (HUD overhaul:
+    // the state moved from bg classes to data-active)
+    return this.page.locator("[data-feature-toggle]");
   }
 
-  /** Only the active (bg-selected) feature toggles. */
+  /** Only the active (pressed) feature toggles. */
   get activeFeatureToggles(): Locator {
-    // Use div selector to exclude NavItem anchor elements that share the same classes.
-    return this.page.locator(
-      "div.flex.flex-col.items-center.justify-center.bg-selected",
-    );
+    return this.page.locator('[data-feature-toggle][data-active="true"]');
   }
 
   /** Open the right-click context menu on a camera card (desktop only). */

@@ -1,4 +1,5 @@
 import { baseUrl } from "@/api/baseUrl";
+import { HudEmptyIcon } from "@/components/hud/HudDecor";
 import ClassificationModelWizardDialog from "@/components/classification/ClassificationModelWizardDialog";
 import ClassificationModelEditDialog from "@/components/classification/ClassificationModelEditDialog";
 import ActivityIndicator from "@/components/indicators/activity-indicator";
@@ -146,7 +147,7 @@ export default function ModelSelectionView({
         <div className="flex flex-row items-center">
           <Button
             className="flex flex-row items-center gap-2"
-            variant="select"
+            variant="secondary"
             onClick={() => setNewModel(true)}
           >
             <FaFolderPlus />
@@ -188,13 +189,17 @@ function NoModelsView({
 
   return (
     <div className="flex size-full items-center justify-center">
-      <div className="flex flex-col items-center gap-2">
-        <MdModelTraining className="size-8" />
-        <Heading as="h4">{t(`noModels.${typeKey}.title`)}</Heading>
-        <div className="mb-3 text-center text-secondary-foreground">
+      <div className="relative isolate flex flex-col items-center gap-3">
+        <HudEmptyIcon>
+          <MdModelTraining className="size-8" />
+        </HudEmptyIcon>
+        <Heading as="h4" className="hud-empty__title">
+          {t(`noModels.${typeKey}.title`)}
+        </Heading>
+        <div className="mb-2 max-w-[440px] text-center text-muted-foreground">
           {t(`noModels.${typeKey}.description`)}
         </div>
-        <Button size="sm" variant="select" onClick={onCreateModel}>
+        <Button variant="outline" onClick={onCreateModel}>
           {t(`noModels.${typeKey}.buttonText`)}
         </Button>
       </div>

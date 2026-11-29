@@ -182,7 +182,7 @@ export default function Step1NameAndType({
           </Button>
           <Button
             type="submit"
-            variant="select"
+            variant="secondary"
             disabled={!form.formState.isValid}
             className="sm:flex-1"
           >

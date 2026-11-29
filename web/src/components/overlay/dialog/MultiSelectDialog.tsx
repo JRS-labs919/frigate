@@ -80,7 +80,7 @@ export default function MultiSelectDialog({
             {t("button.cancel")}
           </Button>
           <Button
-            variant="select"
+            variant="secondary"
             type="button"
             onClick={handleSave}
             disabled={!allowEmpty && internalSelection.length === 0}

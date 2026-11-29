@@ -59,7 +59,7 @@ export default function SaveExportOverlay({
         <Button
           className="flex items-center gap-1"
           aria-label={saveLabel || t("export.fromTimeline.saveExport")}
-          variant="select"
+          variant="secondary"
           size="sm"
           disabled={isSaving}
           onClick={onSave}

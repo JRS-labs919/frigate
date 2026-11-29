@@ -158,14 +158,14 @@ export const ClassificationCard = forwardRef<
         </div>
       )}
       <div className="absolute bottom-0 left-0 right-0 h-[50%] bg-gradient-to-t from-black/60 to-transparent" />
-      <div className="absolute bottom-0 flex w-full flex-row items-center justify-between gap-2 p-2">
+      <div className="absolute bottom-0 flex w-full flex-row flex-wrap items-center justify-between gap-x-2 gap-y-1 p-2">
         <div
           className={cn(
             "flex flex-col items-start text-white",
             data.score != undefined ? "text-xs" : "text-sm",
           )}
         >
-          <div className="break-all smart-capitalize">
+          <div className="break-normal smart-capitalize">
             {data.name.toLowerCase() == "unknown"
               ? t("details.unknown")
               : data.name.toLowerCase() == "none"
@@ -177,7 +177,7 @@ export const ClassificationCard = forwardRef<
               className={cn(
                 "",
                 scoreStatus == "match" && "text-success",
-                scoreStatus == "potential" && "text-orange-400",
+                scoreStatus == "potential" && "text-hud-warning",
                 scoreStatus == "unknown" && "text-danger",
               )}
             >
@@ -402,7 +402,8 @@ export function GroupedClassificationCard({
                           className={cn(
                             "",
                             bestScoreStatus == "match" && "text-success",
-                            bestScoreStatus == "potential" && "text-orange-400",
+                            bestScoreStatus == "potential" &&
+                              "text-hud-warning",
                             bestScoreStatus == "unknown" && "text-danger",
                           )}
                         >{`${Math.round((classifiedEvent.score || 0) * 100)}%`}</div>

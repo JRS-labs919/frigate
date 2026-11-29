@@ -147,9 +147,7 @@ export function MobilePageContent({
           ref={containerRef}
           className={cn(
             "fixed inset-0 z-50 bg-background",
-            isPWA
-              ? "mb-[calc(3rem+env(safe-area-inset-bottom))] md:mb-[calc(4rem+env(safe-area-inset-bottom))]"
-              : "mb-12 md:mb-16",
+            isPWA ? "mb-[calc(60px+env(safe-area-inset-bottom))]" : "mb-[60px]",
             className,
           )}
           initial={{ x: "100%" }}

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import { Trans, useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import useSWR from "swr";
 import axios from "axios";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import Heading from "@/components/ui/heading";
 import { Badge } from "@/components/ui/badge";
 import {
   Tooltip,
@@ -451,9 +451,11 @@ export default function TriggerView({
         {!isSemanticSearchEnabled ? (
           <div className="mb-5 flex flex-row items-center justify-between gap-2">
             <div className="flex flex-col items-start">
-              <Heading as="h4" className="mb-2">
-                {t("triggers.management.title")}
-              </Heading>
+              <HudSectionHeader
+                as="h4"
+                className="mb-2"
+                label={t("triggers.management.title")}
+              />
               <p className="mb-5 text-sm text-muted-foreground">
                 {t("triggers.management.desc", {
                   camera: cameraName,
@@ -485,9 +487,11 @@ export default function TriggerView({
           <>
             <div className="mb-5 flex flex-row items-center justify-between gap-2">
               <div className="flex max-w-5xl flex-col items-start">
-                <Heading as="h4" className="mb-1">
-                  {t("triggers.management.title")}
-                </Heading>
+                <HudSectionHeader
+                  as="h4"
+                  className="mb-1"
+                  label={t("triggers.management.title")}
+                />
                 <p className="text-sm text-muted-foreground">
                   {t("triggers.management.desc", {
                     camera: cameraName,

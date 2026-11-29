@@ -4,26 +4,29 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
+// HUD buttons (B22): chamfered on two corners, painted on pseudo layers by
+// .hf so the focus outline is never clipped. Variant mapping follows the
+// design system: default -> secondary button, secondary -> primary action
+// (mono caps on action blue), select -> action-subtle, plus destructive,
+// outline, ghost and link.
 const buttonVariants = cva(
-  "inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+  "hf hf--2 hud-btn inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hud-focus disabled:pointer-events-none disabled:opacity-45",
   {
     variants: {
       variant: {
-        default: "bg-secondary text-primary hover:bg-secondary/80",
-        select: "bg-selected text-selected-foreground hover:bg-opacity-90",
-        destructive: "bg-destructive text-white hover:bg-destructive/90",
-        outline:
-          "border border-input bg-background hover:bg-accent hover:text-accent-foreground",
-        secondary: "bg-primary text-primary-foreground hover:bg-primary/90",
-        ghost:
-          "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
+        default: "text-primary",
+        select: "hud-btn--select",
+        destructive: "hud-btn--destructive",
+        outline: "hud-btn--outline",
+        secondary: "hud-btn--primary text-xs",
+        ghost: "hud-btn--ghost",
+        link: "hud-btn--link h-auto underline-offset-4",
       },
       size: {
         default: "h-10 px-4 py-2",
-        xs: "size-6 rounded-md",
-        sm: "h-9 rounded-md px-3",
-        lg: "h-11 rounded-md px-8",
+        xs: "hud-btn--xs size-6",
+        sm: "h-8 px-3 text-xs",
+        lg: "h-12 px-6 text-base",
         icon: "h-10 w-10",
       },
     },

@@ -227,7 +227,7 @@ export default function CreateRoleDialog({
                 {t("button.cancel", { ns: "common" })}
               </Button>
               <Button
-                variant="select"
+                variant="secondary"
                 aria-label={t("button.save", { ns: "common" })}
                 disabled={isLoading || !form.formState.isValid}
                 type="submit"

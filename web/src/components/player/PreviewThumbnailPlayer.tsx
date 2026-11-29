@@ -240,6 +240,17 @@ export default function PreviewThumbnailPlayer({
             onImgLoad();
           }}
         />
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute bottom-0 left-0 top-3 z-30 w-1",
+            review.severity == "alert"
+              ? "bg-severity_alert"
+              : review.severity == "detection"
+                ? "bg-severity_detection"
+                : "bg-severity_significant_motion",
+          )}
+        />
         {!playingBack && (
           <div
             className={cn(
@@ -261,12 +272,38 @@ export default function PreviewThumbnailPlayer({
               onMouseLeave={() => setTooltipHovering(false)}
             >
               <TooltipTrigger asChild>
-                <div className="ml-3 pb-1 text-sm text-white">
+                <div className="ml-3 flex items-center gap-1 pb-1 text-sm text-hud-ink-text">
+                  {/* HUD severity label bar: shaped marker plus word plus color */}
+                  {!playingBack && (
+                    <span className="hud-lbar">
+                      <span
+                        className={cn(
+                          "hud-mk",
+                          review.severity == "alert"
+                            ? "hud-mk--alert"
+                            : review.severity == "detection"
+                              ? "hud-mk--detection"
+                              : "hud-mk--motion",
+                        )}
+                        aria-hidden="true"
+                      />
+                      {review.severity == "alert"
+                        ? t("hud.severityAlert", { ns: "common" })
+                        : review.severity == "detection"
+                          ? t("hud.severityDetection", { ns: "common" })
+                          : t("hud.severityMotion", { ns: "common" })}
+                    </span>
+                  )}
                   {(review.severity == "alert" ||
                     review.severity == "detection") && (
                     <>
                       <Chip
-                        className={`flex items-start justify-between space-x-1 ${playingBack ? "hidden" : ""} bg-gradient-to-br ${review.has_been_reviewed ? "bg-green-600 from-green-600 to-green-700" : "bg-gray-500 from-gray-400 to-gray-500"} z-0`}
+                        className={cn(
+                          "z-0 flex items-start justify-between gap-1 rounded-none bg-hud-ink px-1.5 py-1",
+                          playingBack && "hidden",
+                          review.has_been_reviewed &&
+                            "shadow-[inset_0_-2px_0_hsl(var(--hud-success))]",
+                        )}
                         onClick={() => onClick(review, false, true)}
                       >
                         {review.data.objects
@@ -275,7 +312,7 @@ export default function PreviewThumbnailPlayer({
                             getIconForLabel(
                               object,
                               "object",
-                              "size-3 text-white",
+                              "size-3 text-hud-ink-text",
                               `${object}-${idx}`,
                             ),
                           )}
@@ -283,7 +320,7 @@ export default function PreviewThumbnailPlayer({
                           return getIconForLabel(
                             audio,
                             "audio",
-                            "size-3 text-white",
+                            "size-3 text-hud-ink-text",
                           );
                         })}
                       </Chip>
@@ -325,12 +362,15 @@ export default function PreviewThumbnailPlayer({
                 onMouseLeave={() => setTooltipHovering(false)}
               >
                 <TooltipTrigger asChild>
-                  <div className="pb-1 text-sm text-white">
+                  <div className="pb-1 text-sm text-hud-ink-text">
                     {(review.severity == "alert" ||
                       review.severity == "detection") && (
                       <>
                         <Chip
-                          className={`flex items-start justify-between space-x-1 ${playingBack ? "hidden" : ""} z-0 bg-gray-500 bg-gradient-to-br from-gray-400 to-gray-500`}
+                          className={cn(
+                            "z-0 flex items-start justify-between space-x-1 rounded-none bg-hud-ink px-1.5 py-1",
+                            playingBack && "hidden",
+                          )}
                           onClick={() => onClick(review, false, true)}
                         >
                           {review.data.metadata.potential_threat_level == 1 ? (

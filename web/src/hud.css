@@ -1,0 +1,1831 @@
+/*
+  HUD layer: shared shapes of the security console look, ported from
+  ui-design/hud-overhaul/07-system/components.css.
+
+  Uses only token variables from themes/hud-tokens.css. Class names carry a
+  hud- prefix so they never collide with third party CSS (Monaco, vaul,
+  sonner, react-grid-layout); the chamfer frame keeps the library name .hf.
+
+  Shape rule: chamfers are painted on pseudo layers (.hf) or on the host
+  background (.hf-bg, for scroll containers), never with clip-path on a host
+  that holds focusable content, so focus rings are never clipped.
+*/
+
+/* ---------- Type roles ---------- */
+
+.font-display,
+.hud-display {
+  font-family: var(--font-family-display);
+  font-stretch: var(--font-stretch-display);
+  letter-spacing: var(--font-tracking-display);
+}
+
+.hud-display {
+  font-weight: var(--font-weight-display);
+  line-height: var(--font-line-height-tight);
+}
+
+.hud-mono {
+  font-family: var(--font-family-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-caps {
+  font-family: var(--font-family-mono);
+  text-transform: uppercase;
+  letter-spacing: var(--font-tracking-caps);
+}
+
+/* page titles: display face, expanded */
+.hud-page-title {
+  font-family: var(--font-family-display);
+  font-stretch: var(--font-stretch-display);
+  font-weight: var(--font-weight-display);
+  font-size: var(--font-size-xl);
+  letter-spacing: var(--font-tracking-display);
+  line-height: var(--font-line-height-tight);
+}
+
+/* ---------- Focus: one ring for every interactive element ---------- */
+
+:where(
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [tabindex],
+    [role="button"],
+    [role="tab"],
+    [role="switch"],
+    [role="checkbox"],
+    [role="radio"],
+    [role="menuitem"],
+    [role="option"],
+    [role="slider"]
+  ):focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: var(--focus-offset);
+}
+
+/* ---------- Chamfer frame (.hf) ----------
+   --hf-cut chamfer size, --hf-bw line width, --hf-fill fill, --hf-line line.
+   ::before paints the fill, ::after paints the line as a hollow polygon. */
+
+.hf {
+  --hf-cut: var(--chamfer-sm);
+  --hf-bw: var(--border-width);
+  --hf-fill: transparent;
+  --hf-line: transparent;
+  --_c: var(--hf-cut);
+  --_b: var(--hf-bw);
+  --_i: calc(var(--hf-cut) + var(--hf-bw) * 0.4142);
+  --hf-shape: polygon(var(--_c) 0, 100% 0, 100% 100%, 0 100%, 0 var(--_c));
+  --hf-ring: polygon(
+    evenodd,
+    var(--_c) 0,
+    100% 0,
+    100% 100%,
+    0 100%,
+    0 var(--_c),
+    var(--_c) 0,
+    var(--_i) var(--_b),
+    var(--_b) var(--_i),
+    var(--_b) calc(100% - var(--_b)),
+    calc(100% - var(--_b)) calc(100% - var(--_b)),
+    calc(100% - var(--_b)) var(--_b),
+    var(--_i) var(--_b)
+  );
+  position: relative;
+  isolation: isolate;
+}
+
+.hf--2 {
+  --hf-shape: polygon(
+    var(--_c) 0,
+    100% 0,
+    100% calc(100% - var(--_c)),
+    calc(100% - var(--_c)) 100%,
+    0 100%,
+    0 var(--_c)
+  );
+  --hf-ring: polygon(
+    evenodd,
+    var(--_c) 0,
+    100% 0,
+    100% calc(100% - var(--_c)),
+    calc(100% - var(--_c)) 100%,
+    0 100%,
+    0 var(--_c),
+    var(--_c) 0,
+    var(--_i) var(--_b),
+    var(--_b) var(--_i),
+    var(--_b) calc(100% - var(--_b)),
+    calc(100% - var(--_i)) calc(100% - var(--_b)),
+    calc(100% - var(--_b)) calc(100% - var(--_i)),
+    calc(100% - var(--_b)) var(--_b),
+    var(--_i) var(--_b)
+  );
+}
+
+.hf--br {
+  --hf-shape: polygon(
+    0 0,
+    100% 0,
+    100% calc(100% - var(--_c)),
+    calc(100% - var(--_c)) 100%,
+    0 100%
+  );
+  --hf-ring: polygon(
+    evenodd,
+    0 0,
+    100% 0,
+    100% calc(100% - var(--_c)),
+    calc(100% - var(--_c)) 100%,
+    0 100%,
+    0 0,
+    var(--_b) var(--_b),
+    var(--_b) calc(100% - var(--_b)),
+    calc(100% - var(--_i)) calc(100% - var(--_b)),
+    calc(100% - var(--_b)) calc(100% - var(--_i)),
+    calc(100% - var(--_b)) var(--_b),
+    var(--_b) var(--_b)
+  );
+}
+
+.hf::before,
+.hf::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transition: background-color var(--motion-duration-fast)
+    var(--motion-easing-standard);
+}
+
+.hf::before {
+  background: var(--hf-fill);
+  clip-path: var(--hf-shape);
+}
+
+.hf::after {
+  background: var(--hf-line);
+  clip-path: var(--hf-ring);
+}
+
+/* Extension (not in the library): the same top-left chamfer painted on the
+   host background, for overlays that scroll their own content. Background
+   layers do not scroll with the content, pseudo layers would. */
+.hf-bg {
+  --hf-cut: var(--chamfer-md);
+  --hf-fill: var(--color-surface-raised);
+  --hf-line: var(--color-action);
+  --_d: calc(var(--hf-cut) * 0.7071);
+  background:
+    linear-gradient(var(--hf-line), var(--hf-line)) top right /
+      calc(100% - var(--hf-cut)) 1px no-repeat,
+    linear-gradient(var(--hf-line), var(--hf-line)) bottom left / 1px
+      calc(100% - var(--hf-cut)) no-repeat,
+    linear-gradient(var(--hf-line), var(--hf-line)) top right / 1px 100%
+      no-repeat,
+    linear-gradient(var(--hf-line), var(--hf-line)) bottom left / 100% 1px
+      no-repeat,
+    linear-gradient(
+        135deg,
+        transparent calc(var(--_d) - 0.7px),
+        var(--hf-line) calc(var(--_d) - 0.7px),
+        var(--hf-line) calc(var(--_d) + 0.3px),
+        transparent calc(var(--_d) + 0.3px)
+      )
+      top left / var(--hf-cut) var(--hf-cut) no-repeat,
+    linear-gradient(135deg, transparent var(--_d), var(--hf-fill) var(--_d));
+}
+
+.hf-bg--quiet {
+  --hf-line: var(--color-border-strong);
+}
+
+/* ---------- Decoration: plus marks, brackets, linework ---------- */
+
+.hud-plus {
+  position: absolute;
+  width: var(--size-plus);
+  height: var(--size-plus);
+  color: var(--color-line);
+  pointer-events: none;
+  background:
+    linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat,
+    linear-gradient(currentColor, currentColor) center / 1px 100% no-repeat;
+}
+
+.hud-plus--tr {
+  top: calc(var(--size-plus) / -2);
+  right: calc(var(--size-plus) / -2);
+}
+
+.hud-plus--br {
+  bottom: calc(var(--size-plus) / -2);
+  right: calc(var(--size-plus) / -2);
+}
+
+.hud-plus--bl {
+  bottom: calc(var(--size-plus) / -2);
+  left: calc(var(--size-plus) / -2);
+}
+
+/* three corner Ls (top right, bottom right, bottom left); the top left
+   corner holds the chamfer and the label bar */
+.hud-brackets {
+  position: absolute;
+  inset: var(--space-1-5);
+  pointer-events: none;
+  color: var(--color-ink-text);
+  opacity: 0.55;
+  transition:
+    opacity var(--motion-duration-fast) var(--motion-easing-standard),
+    color var(--motion-duration-fast) var(--motion-easing-standard);
+  background:
+    linear-gradient(currentColor, currentColor) top right / var(--size-bracket)
+      2px no-repeat,
+    linear-gradient(currentColor, currentColor) top right / 2px
+      var(--size-bracket) no-repeat,
+    linear-gradient(currentColor, currentColor) bottom right /
+      var(--size-bracket) 2px no-repeat,
+    linear-gradient(currentColor, currentColor) bottom right / 2px
+      var(--size-bracket) no-repeat,
+    linear-gradient(currentColor, currentColor) bottom left /
+      var(--size-bracket) 2px no-repeat,
+    linear-gradient(currentColor, currentColor) bottom left / 2px
+      var(--size-bracket) no-repeat;
+}
+
+.hud-brackets--tr {
+  background:
+    linear-gradient(currentColor, currentColor) top right / var(--size-bracket)
+      2px no-repeat,
+    linear-gradient(currentColor, currentColor) top right / 2px
+      var(--size-bracket) no-repeat;
+}
+
+.hud-brackets--all {
+  inset: 0;
+  opacity: 1;
+  color: var(--color-link);
+  background:
+    linear-gradient(currentColor, currentColor) top left / var(--size-bracket)
+      2px no-repeat,
+    linear-gradient(currentColor, currentColor) top left / 2px
+      var(--size-bracket) no-repeat,
+    linear-gradient(currentColor, currentColor) top right / var(--size-bracket)
+      2px no-repeat,
+    linear-gradient(currentColor, currentColor) top right / 2px
+      var(--size-bracket) no-repeat,
+    linear-gradient(currentColor, currentColor) bottom right /
+      var(--size-bracket) 2px no-repeat,
+    linear-gradient(currentColor, currentColor) bottom right / 2px
+      var(--size-bracket) no-repeat,
+    linear-gradient(currentColor, currentColor) bottom left /
+      var(--size-bracket) 2px no-repeat,
+    linear-gradient(currentColor, currentColor) bottom left / 2px
+      var(--size-bracket) no-repeat;
+}
+
+.hud-trace {
+  display: block;
+  color: var(--color-line);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.hud-trace .cap {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* faint concentric orbit arcs (login and empty states) */
+.hud-orbit {
+  color: var(--color-orbit);
+  pointer-events: none;
+}
+
+.hud-orbit .hot {
+  color: var(--color-line);
+}
+
+.hud-orbit .act {
+  color: var(--color-action);
+}
+
+/* ---------- Label bar, markers and badge ---------- */
+
+.hud-lbar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--space-0-5) var(--space-1-5);
+  background: var(--color-ink);
+  color: var(--color-ink-text);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--font-tracking-caps);
+  text-transform: uppercase;
+  line-height: var(--font-line-height-snug);
+  white-space: nowrap;
+}
+
+.hud-lbar__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-lbar__sep {
+  width: 1px;
+  align-self: stretch;
+  background: var(--color-ink-muted);
+  opacity: 0.5;
+}
+
+.hud-lbar__sub {
+  color: var(--color-ink-muted);
+  font-weight: var(--font-weight-regular);
+}
+
+.hud-mk {
+  display: inline-block;
+  width: var(--size-dot);
+  height: var(--size-dot);
+  flex: none;
+  background: currentColor;
+}
+
+.hud-mk--dot {
+  border-radius: var(--radius-full);
+}
+
+.hud-mk--live {
+  color: var(--color-accent);
+  border-radius: var(--radius-full);
+}
+
+.hud-mk--online {
+  color: var(--color-marker-online);
+  border-radius: var(--radius-full);
+}
+
+.hud-mk--offline {
+  color: var(--color-danger);
+}
+
+.hud-mk--alert {
+  color: var(--color-severity-alert);
+}
+
+.hud-mk--detection {
+  color: var(--color-severity-detection);
+  transform: rotate(45deg) scale(0.9);
+}
+
+.hud-mk--motion {
+  color: var(--color-severity-motion);
+  background: transparent;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+
+.hud-badge {
+  --hf-cut: var(--chamfer-xs);
+  --hf-line: var(--color-border-strong);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0-5) var(--space-2);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--font-tracking-caps);
+  text-transform: uppercase;
+  line-height: var(--font-line-height-snug);
+  white-space: nowrap;
+}
+
+.hud-badge--action {
+  --hf-fill: var(--color-action);
+  --hf-line: var(--color-action);
+  color: var(--color-action-text);
+}
+
+.hud-badge--success {
+  --hf-line: var(--color-success);
+  color: var(--color-success);
+}
+
+.hud-badge--warning {
+  --hf-line: var(--color-warning);
+  color: var(--color-warning);
+}
+
+.hud-badge--danger {
+  --hf-line: var(--color-danger);
+  color: var(--color-danger);
+}
+
+.hud-badge--accent {
+  --hf-line: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.hud-badge--ink {
+  --hf-fill: var(--color-ink);
+  --hf-line: var(--color-ink);
+  color: var(--color-ink-text);
+}
+
+/* ---------- Section header ---------- */
+
+.hud-sh {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--size-control-sm);
+}
+
+.hud-sh__code {
+  flex: none;
+  color: var(--color-link);
+  text-transform: uppercase;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--font-tracking-caps);
+}
+
+.hud-sh__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--font-tracking-wide);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.hud-sh__rule {
+  flex: 1;
+  height: 1px;
+  min-width: var(--space-8);
+  background: var(--color-border);
+  position: relative;
+}
+
+.hud-sh__rule::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -2px;
+  width: 5px;
+  height: 5px;
+  background: var(--color-line);
+}
+
+.hud-sh__end {
+  width: 44px;
+  height: 6px;
+  flex: none;
+  background: var(--color-border-strong);
+  clip-path: polygon(6px 0, 100% 0, 100% 100%, 0 100%);
+  margin-left: calc(var(--space-3) * -1);
+}
+
+.hud-sh__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hud-sh--page .hud-sh__label {
+  font-family: var(--font-family-display);
+  font-stretch: var(--font-stretch-display);
+  font-weight: var(--font-weight-display);
+  font-size: var(--font-size-xl);
+  letter-spacing: var(--font-tracking-display);
+  text-transform: none;
+}
+
+/* ---------- Panel, card, settings group ---------- */
+
+.hud-panel {
+  --hf-cut: var(--chamfer-md);
+  --hf-fill: var(--color-surface);
+  --hf-line: var(--color-border);
+}
+
+.hud-panel--raised {
+  --hf-fill: var(--color-surface-raised);
+}
+
+.hud-panel--interactive {
+  cursor: pointer;
+}
+
+.hud-panel--interactive:hover {
+  --hf-line: var(--color-border-strong);
+}
+
+.hud-panel--interactive.is-selected,
+.hud-panel--interactive[aria-pressed="true"] {
+  --hf-line: var(--color-action);
+  --hf-bw: var(--border-strong);
+}
+
+.hud-panel__title {
+  font-family: var(--font-family-display);
+  font-stretch: var(--font-stretch-display);
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-md);
+  letter-spacing: var(--font-tracking-display);
+}
+
+.hud-panel__meta {
+  color: var(--color-text-muted);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+}
+
+.hud-sgroup {
+  --hf-cut: var(--chamfer-md);
+  --hf-fill: var(--color-surface);
+  --hf-line: var(--color-border);
+}
+
+.hud-sgroup__title {
+  font-family: var(--font-family-display);
+  font-stretch: var(--font-stretch-display);
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-lg);
+}
+
+/* ---------- Buttons ---------- */
+
+.hud-btn {
+  --hf-cut: var(--chamfer-sm);
+  --hf-fill: var(--color-surface-raised);
+  --hf-line: var(--color-border-strong);
+  border: 0;
+  color: var(--color-text);
+  user-select: none;
+  transition:
+    color var(--motion-duration-fast) var(--motion-easing-standard),
+    transform var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.hud-btn:hover {
+  --hf-fill: color-mix(
+    in srgb,
+    var(--color-surface-raised) 80%,
+    var(--color-text) 20%
+  );
+}
+
+.hud-btn:active {
+  transform: translateY(1px);
+}
+
+.hud-btn:not(.hud-btn--primary, .hud-btn--destructive, .hud-btn--link):active {
+  --hf-fill: var(--color-action-subtle);
+  --hf-line: var(--color-action);
+}
+
+.hud-btn:disabled,
+.hud-btn[aria-disabled="true"] {
+  transform: none;
+}
+
+.hud-btn--primary {
+  --hf-fill: var(--color-action);
+  --hf-line: var(--color-action);
+  color: var(--color-action-text);
+  font-family: var(--font-family-mono);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: var(--font-tracking-caps);
+  text-transform: uppercase;
+}
+
+.hud-btn--primary:hover {
+  --hf-fill: var(--color-action-hover);
+  --hf-line: var(--color-action-hover);
+}
+
+.hud-btn--primary:active {
+  --hf-fill: var(--color-action-active);
+  --hf-line: var(--color-action-active);
+}
+
+.hud-btn--select {
+  --hf-fill: var(--color-action-subtle);
+  --hf-line: var(--color-action);
+  color: var(--color-link);
+}
+
+/* callers pass text-selected-foreground for the solid fill of the old select
+   style; on the subtle fill the label must use the link color (A03) */
+.hud-btn--select.text-selected-foreground,
+.hud-btn--select .text-selected-foreground {
+  color: var(--color-link);
+}
+
+.hud-btn--select:hover {
+  --hf-fill: color-mix(
+    in srgb,
+    var(--color-action-subtle) 75%,
+    var(--color-action) 25%
+  );
+  color: var(--color-text);
+}
+
+.hud-btn--destructive {
+  --hf-fill: var(--color-danger-fill);
+  --hf-line: var(--color-danger-fill);
+  color: var(--color-danger-fill-text);
+}
+
+.hud-btn--destructive:hover {
+  --hf-fill: color-mix(
+    in srgb,
+    var(--color-danger-fill) 85%,
+    var(--color-ink) 15%
+  );
+  --hf-line: var(--hf-fill);
+}
+
+.hud-btn--outline {
+  --hf-fill: transparent;
+  --hf-line: var(--color-border-strong);
+}
+
+.hud-btn--outline:hover {
+  --hf-fill: color-mix(in srgb, var(--color-text) 8%, transparent);
+  --hf-line: var(--color-text-muted);
+}
+
+.hud-btn--ghost {
+  --hf-fill: transparent;
+  --hf-line: transparent;
+  color: var(--color-text-muted);
+}
+
+.hud-btn--ghost:hover {
+  --hf-fill: color-mix(in srgb, var(--color-text) 8%, transparent);
+  color: var(--color-text);
+}
+
+.hud-btn--link {
+  --hf-fill: transparent;
+  --hf-line: transparent;
+  color: var(--color-link);
+  text-underline-offset: var(--space-1);
+}
+
+.hud-btn--link:hover {
+  --hf-fill: transparent;
+  text-decoration: underline;
+}
+
+.hud-btn--xs {
+  --hf-cut: var(--chamfer-xs);
+}
+
+/* ---------- Icon toggle (camera control bar, B20) ---------- */
+
+.hud-itog {
+  --hf-cut: var(--chamfer-sm);
+  --hf-fill: transparent;
+  --hf-line: var(--color-border-strong);
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.hud-itog__tick {
+  position: absolute;
+  bottom: var(--space-1);
+  left: 50%;
+  width: 10px;
+  height: 2px;
+  transform: translateX(-50%);
+  background: currentColor;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud-itog:hover {
+  --hf-fill: color-mix(in srgb, var(--color-text) 8%, transparent);
+  color: var(--color-text);
+}
+
+.hud-itog.is-on,
+.hud-itog[aria-pressed="true"] {
+  --hf-fill: var(--color-action);
+  --hf-line: var(--color-action);
+  color: var(--color-action-text);
+}
+
+.hud-itog.is-on .hud-itog__tick,
+.hud-itog[aria-pressed="true"] .hud-itog__tick {
+  opacity: 1;
+}
+
+.hud-itog.is-on:hover,
+.hud-itog[aria-pressed="true"]:hover {
+  --hf-fill: var(--color-action-hover);
+  --hf-line: var(--color-action-hover);
+}
+
+.hud-itog.is-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* on video: the off state keeps a dark backing so the icon reads */
+.hud-itog--overlay {
+  --hf-fill: color-mix(in srgb, var(--color-ink) 55%, transparent);
+  --hf-line: color-mix(in srgb, var(--color-ink-text) 35%, transparent);
+  color: var(--color-ink-text);
+}
+
+.hud-ctrlbar__sep {
+  width: 1px;
+  height: var(--size-icon-lg);
+  flex: none;
+  background: var(--color-border);
+  margin: 0 var(--space-1);
+}
+
+/* ---------- PTZ control bar (B21) ---------- */
+
+.hud-ptz {
+  --hf-cut: var(--chamfer-md);
+  --hf-fill: var(--color-surface);
+  --hf-line: var(--color-border-strong);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+}
+
+.hud-ptz__group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-0-5);
+}
+
+.hud-ptz__label {
+  padding: 0 var(--space-2) 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-2xs);
+  letter-spacing: var(--font-tracking-wide);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.hud-ptz__sep {
+  width: 1px;
+  height: var(--size-icon-lg);
+  flex: none;
+  background: var(--color-border);
+  margin: 0 var(--space-1);
+}
+
+.hud-ptz__btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--size-control-md);
+  height: var(--size-control-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+  transition: background-color var(--motion-duration-fast)
+    var(--motion-easing-standard);
+}
+
+.hud-ptz__btn:hover {
+  background: color-mix(in srgb, var(--color-text) 10%, transparent);
+}
+
+.hud-ptz__btn:active,
+.hud-ptz__btn.is-active {
+  background: var(--color-action);
+  color: var(--color-action-text);
+}
+
+.hud-ptz__btn--text {
+  width: auto;
+  gap: var(--space-1);
+  padding: 0 var(--space-3);
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--font-tracking-caps);
+  text-transform: uppercase;
+}
+
+/* ---------- Navigation rail (S00, B01 to B11) ---------- */
+
+.hud-rail {
+  width: var(--size-rail);
+  background: var(--color-bg-alt);
+  border-right: 1px solid var(--color-border);
+}
+
+.hud-rail__logo {
+  --hf-cut: var(--chamfer-lg);
+  --hf-fill: var(--color-action);
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 64px;
+  flex: none;
+  color: var(--color-action-text);
+}
+
+.hud-rail__logo-tag {
+  position: absolute;
+  top: var(--space-1-5);
+  left: var(--space-1-5);
+  width: 12px;
+  height: 4px;
+  background: currentColor;
+  opacity: 0.85;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+  pointer-events: none;
+}
+
+.hud-rail__trace {
+  width: 100%;
+  height: 22px;
+  flex: none;
+}
+
+.hud-rail__divider {
+  width: var(--space-8);
+  height: 1px;
+  flex: none;
+  background: var(--color-border);
+  margin: var(--space-2) 0;
+}
+
+.hud-nav-item {
+  --hf-cut: var(--chamfer-sm);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  width: var(--size-rail-item);
+  height: 56px;
+  flex: none;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.hud-nav-item__label {
+  max-width: calc(var(--size-rail-item) - var(--space-1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.hud-nav-item__notch {
+  position: absolute;
+  left: calc((var(--size-rail) - var(--size-rail-item)) / -2);
+  top: 50%;
+  width: 3px;
+  height: 22px;
+  transform: translateY(-50%);
+  background: var(--color-accent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud-nav-item:hover {
+  --hf-fill: var(--color-surface);
+  --hf-line: var(--color-border);
+  color: var(--color-text);
+}
+
+.hud-nav-item[aria-current="page"],
+.hud-nav-item.is-active {
+  --hf-fill: var(--color-action);
+  --hf-line: var(--color-action);
+  color: var(--color-action-text);
+}
+
+.hud-nav-item[aria-current="page"] .hud-nav-item__notch,
+.hud-nav-item.is-active .hud-nav-item__notch {
+  opacity: 1;
+}
+
+.hud-nav-item__count {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  min-width: 16px;
+  padding: 0 var(--space-0-5);
+  background: var(--color-ink);
+  color: var(--color-ink-text);
+  box-shadow: inset 0 2px 0 var(--color-accent);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-bold);
+  line-height: 16px;
+  text-align: center;
+}
+
+/* Camera group chips (B09) */
+.hud-rail__groups {
+  gap: var(--space-2);
+}
+
+.hud-gchip {
+  --hf-cut: var(--chamfer-xs);
+  --hf-fill: var(--color-surface);
+  --hf-line: transparent;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 28px;
+  flex: none;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--font-tracking-caps);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.hud-gchip:hover {
+  --hf-fill: var(--color-surface-raised);
+  --hf-line: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.hud-gchip.is-selected,
+.hud-gchip[aria-pressed="true"] {
+  --hf-fill: var(--color-action);
+  --hf-line: var(--color-action-hover);
+  color: var(--color-action-text);
+}
+
+.hud-gchip--add {
+  --hf-fill: transparent;
+  --hf-line: var(--color-border);
+}
+
+/* ---------- Mobile bottom bar (B14) ---------- */
+
+.hud-bbar {
+  background: var(--color-bg-alt);
+  border-top: 1px solid var(--color-border);
+}
+
+.hud-bbar__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.hud-bbar__item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 24px;
+  height: 3px;
+  transform: translateX(-50%);
+  background: var(--color-accent);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 3px 100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud-bbar__item:hover {
+  color: var(--color-text);
+}
+
+.hud-bbar__item[aria-current="page"],
+.hud-bbar__item.is-active {
+  color: var(--color-link);
+  background: color-mix(in srgb, var(--color-action) 10%, transparent);
+}
+
+.hud-bbar__item[aria-current="page"]::before,
+.hud-bbar__item.is-active::before {
+  opacity: 1;
+}
+
+.hud-bbar__item:focus-visible {
+  outline-offset: calc(var(--focus-offset) * -2);
+}
+
+/* ---------- Status strip (B12, B13) ---------- */
+
+.hud-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--size-status);
+  padding: 0 var(--space-3);
+  background: var(--color-bg-alt);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.hud-readout {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-0-5) var(--space-1);
+  color: var(--color-text);
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-readout__k {
+  color: var(--color-text-muted);
+  letter-spacing: var(--font-tracking-caps);
+  text-transform: uppercase;
+}
+
+.hud-readout__u {
+  color: var(--color-text-muted);
+}
+
+.hud-readout:hover {
+  background: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+.hud-readout .hud-mk {
+  color: var(--color-success);
+  border-radius: var(--radius-full);
+}
+
+.hud-readout--warn .hud-mk,
+.hud-readout--warn .hud-readout__v {
+  color: var(--color-warning);
+}
+
+.hud-readout--error .hud-mk,
+.hud-readout--error .hud-readout__v {
+  color: var(--color-danger);
+}
+
+.hud-status__sep {
+  width: 1px;
+  height: 14px;
+  flex: none;
+  background: var(--color-border);
+}
+
+.hud-smsg {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-0-5) var(--space-1);
+  color: var(--color-text);
+  text-decoration: none;
+  letter-spacing: var(--font-tracking-caps);
+  text-transform: uppercase;
+}
+
+.hud-smsg--ok svg {
+  color: var(--color-success);
+}
+
+.hud-smsg--warn {
+  color: var(--color-warning);
+}
+
+.hud-smsg--error {
+  color: var(--color-danger);
+}
+
+a.hud-smsg:hover {
+  text-decoration: underline;
+  text-underline-offset: var(--space-0-5);
+}
+
+.hud-clock {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 1px solid var(--color-border);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-clock__t {
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-sm);
+}
+
+.hud-clock__d {
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+}
+
+/* ---------- Camera tile (B15, B17) ---------- */
+
+.hud-tile {
+  --hf-cut: var(--chamfer-lg);
+  --hf-fill: var(--color-video);
+  --hf-line: var(--color-border);
+}
+
+/* the video sits inside the frame line, clipped to the chamfer; the clip is
+   on media, never on the focusable host */
+.hud-tile__media {
+  clip-path: polygon(
+    calc(var(--chamfer-lg) - 0.6px) 0,
+    100% 0,
+    100% 100%,
+    0 100%,
+    0 calc(var(--chamfer-lg) - 0.6px)
+  );
+}
+
+/* frame line painted above the media (the media covers the .hf line) */
+.hud-tile__frame {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  background: var(--hf-line);
+  clip-path: var(--hf-ring);
+  transition: background-color var(--motion-duration-fast)
+    var(--motion-easing-standard);
+}
+
+.hud-tile:hover {
+  --hf-line: var(--color-border-strong);
+}
+
+.hud-tile:hover .hud-brackets,
+.hud-tile:focus-visible .hud-brackets,
+.hud-tile:focus-within .hud-brackets {
+  opacity: 1;
+}
+
+.hud-tile.is-selected {
+  --hf-line: var(--color-action);
+  --hf-bw: var(--border-strong);
+}
+
+.hud-tile.is-selected .hud-brackets {
+  color: var(--color-link);
+  opacity: 1;
+}
+
+.hud-tile--offline .hud-brackets {
+  color: var(--color-danger);
+  opacity: 0.8;
+}
+
+.hud-tile__hatch {
+  background: repeating-linear-gradient(
+      135deg,
+      transparent 0 10px,
+      color-mix(in srgb, var(--color-border) 45%, transparent) 10px 11px
+    ),
+    var(--color-surface);
+}
+
+.hud-tile--edit {
+  --hf-line: var(--color-accent);
+  --hf-bw: var(--border-strong);
+}
+
+/* ---------- Review card (S03) ---------- */
+
+.hud-rcard {
+  --hf-cut: var(--chamfer-md);
+  --hf-fill: var(--color-video);
+  --hf-line: var(--color-border);
+  --sev: var(--color-severity-alert);
+}
+
+.hud-rcard--detection {
+  --sev: var(--color-severity-detection);
+}
+
+.hud-rcard--motion {
+  --sev: var(--color-severity-motion);
+}
+
+.hud-rcard__sev {
+  position: absolute;
+  left: var(--hf-bw);
+  top: calc(var(--hf-cut) + var(--space-1));
+  bottom: var(--hf-bw);
+  width: 4px;
+  background: var(--sev);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.hud-rcard .hud-lbar .hud-mk {
+  color: var(--sev);
+}
+
+.hud-rcard:hover {
+  --hf-line: var(--color-border-strong);
+}
+
+.hud-rcard:hover .hud-brackets {
+  opacity: 1;
+}
+
+.hud-rcard.is-selected {
+  --hf-line: var(--color-action);
+  --hf-bw: var(--border-strong);
+}
+
+.hud-rcard.is-selected .hud-brackets {
+  color: var(--color-link);
+  opacity: 1;
+}
+
+.hud-rcard__foot {
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in srgb, var(--color-video) 85%, transparent)
+  );
+}
+
+/* ---------- Tabs and toggle group (B23) ---------- */
+
+.hud-tab {
+  position: relative;
+}
+
+.hud-tab::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 4px;
+  background: var(--color-action);
+  clip-path: polygon(0 0, 14px 0, 16px 50%, 100% 50%, 100% 100%, 0 100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud-tab[data-state="active"]::after,
+.hud-tab[aria-selected="true"]::after {
+  opacity: 1;
+}
+
+.hud-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 var(--space-1);
+  background: var(--color-surface-raised);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-tab[data-state="active"] .hud-count {
+  background: var(--color-action);
+  box-shadow: none;
+  color: var(--color-action-text);
+}
+
+.hud-count--accent {
+  color: var(--color-accent);
+}
+
+.hud-seg {
+  --hf-cut: var(--chamfer-sm);
+  --hf-fill: var(--color-surface);
+  --hf-line: var(--color-border);
+}
+
+.hud-seg__item {
+  --hf-cut: var(--chamfer-xs);
+  --hf-fill: transparent;
+  --hf-line: transparent;
+}
+
+.hud-seg__item:hover {
+  --hf-fill: color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+.hud-seg__item[data-state="on"],
+.hud-seg__item[aria-pressed="true"],
+.hud-seg__item[aria-checked="true"] {
+  --hf-fill: var(--color-action-subtle);
+  --hf-line: var(--color-action);
+  color: var(--color-text);
+}
+
+/* ---------- Switch thumb, checkbox and radio marks (B24) ---------- */
+
+.hud-switch-thumb {
+  clip-path: polygon(3px 0, 100% 0, 100% 100%, 0 100%, 0 3px);
+}
+
+.hud-slider-thumb {
+  clip-path: polygon(
+    4px 0,
+    100% 0,
+    100% calc(100% - 4px),
+    calc(100% - 4px) 100%,
+    0 100%,
+    0 4px
+  );
+}
+
+/* ---------- Fields (B25): corner mark that turns blue on focus ---------- */
+
+.hud-field {
+  --corner: var(--color-border-strong);
+  background-image: linear-gradient(
+    135deg,
+    var(--corner) 0 5px,
+    transparent 5px
+  );
+  background-position: top left;
+  background-size: 12px 12px;
+  background-repeat: no-repeat;
+}
+
+.hud-field:focus-visible,
+.hud-field:focus,
+.hud-field[data-state="open"] {
+  --corner: var(--color-action);
+}
+
+.hud-field[aria-invalid="true"] {
+  --corner: var(--color-danger);
+}
+
+.hud-kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 var(--space-1-5);
+  border: 1px solid var(--color-border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* ---------- Overlays (B26) ---------- */
+
+.hud-overlay {
+  filter: drop-shadow(0 16px 24px var(--color-shadow));
+}
+
+.hud-ovbar {
+  position: relative;
+  isolation: isolate;
+  color: var(--color-ink-text);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--font-tracking-wide);
+  text-transform: uppercase;
+}
+
+.hud-ovbar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--color-ink);
+  clip-path: polygon(
+    calc(var(--chamfer-md) - 0.6px) 0,
+    100% 0,
+    100% 100%,
+    0 100%,
+    0 calc(var(--chamfer-md) - 0.6px)
+  );
+}
+
+.hud-menu-group {
+  color: var(--color-text-muted);
+  font-family: var(--font-family-mono);
+  font-size: var(--font-size-2xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--font-tracking-wide);
+  text-transform: uppercase;
+}
+
+/* checked menu item: blue left bar plus check */
+.hud-menu-item[data-state="checked"]::before,
+.hud-menu-item[aria-checked="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: var(--space-1-5);
+  bottom: var(--space-1-5);
+  width: 2px;
+  background: var(--color-action);
+}
+
+.hud-tooltip {
+  clip-path: polygon(
+    var(--chamfer-xs) 0,
+    100% 0,
+    100% 100%,
+    0 100%,
+    0 var(--chamfer-xs)
+  );
+}
+
+/* ---------- Toast ---------- */
+
+.hud-toast {
+  --st: var(--color-link);
+  box-shadow: inset 3px 0 0 var(--st);
+}
+
+.hud-toast[data-type="success"] {
+  --st: var(--color-success);
+}
+
+.hud-toast[data-type="warning"] {
+  --st: var(--color-warning);
+}
+
+.hud-toast[data-type="error"] {
+  --st: var(--color-danger);
+  --hf-line: var(--color-danger);
+}
+
+.hud-toast [data-icon],
+.hud-toast [data-title] {
+  color: var(--st);
+}
+
+/* ---------- Progress, skeleton, activity ---------- */
+
+.hud-progress {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--color-border) 0 6px,
+    transparent 6px 8px
+  );
+}
+
+.hud-progress__fill {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--color-action) 0 6px,
+    transparent 6px 8px
+  );
+}
+
+.hud-skel {
+  border: 1px solid var(--color-border);
+  background:
+    linear-gradient(
+        90deg,
+        transparent 0%,
+        color-mix(in srgb, var(--color-text) 6%, transparent) 50%,
+        transparent 100%
+      )
+      0 0 / 200% 100% no-repeat,
+    var(--color-surface);
+  animation: hud-skel 1.6s linear infinite;
+}
+
+@keyframes hud-skel {
+  from {
+    background-position:
+      150% 0,
+      0 0;
+  }
+
+  to {
+    background-position:
+      -50% 0,
+      0 0;
+  }
+}
+
+/* ---------- Empty state ---------- */
+
+.hud-empty {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.hud-empty__orbit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: -1;
+  width: 640px;
+  height: 640px;
+  transform: translate(-50%, -50%);
+}
+
+.hud-empty__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  flex: none;
+  color: var(--color-text);
+}
+
+.hud-empty__title {
+  font-family: var(--font-family-display);
+  font-stretch: var(--font-stretch-display);
+  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-xl);
+}
+
+/* ---------- Login (S13, B28) ---------- */
+
+.hud-login {
+  position: relative;
+  isolation: isolate;
+  background: var(--color-bg);
+  overflow: hidden;
+}
+
+.hud-login__orbit {
+  position: absolute;
+  left: -260px;
+  bottom: -380px;
+  z-index: -1;
+  width: 900px;
+  height: 900px;
+}
+
+.hud-login__circuit {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: -1;
+  width: 560px;
+  height: 260px;
+}
+
+.hud-login__frame {
+  position: absolute;
+  z-index: -1;
+  background: var(--color-action);
+  pointer-events: none;
+}
+
+.hud-login__frame--tl {
+  top: 0;
+  left: 0;
+  width: 300px;
+  height: 56px;
+  clip-path: polygon(
+    0 0,
+    100% 0,
+    calc(100% - 28px) 18px,
+    68px 18px,
+    30px 56px,
+    0 56px
+  );
+}
+
+.hud-login__frame--br {
+  right: 0;
+  bottom: 0;
+  width: 420px;
+  height: 120px;
+  clip-path: polygon(
+    100% 0,
+    100% 100%,
+    0 100%,
+    40px 82px,
+    calc(100% - 40px) 82px,
+    calc(100% - 18px) 60px,
+    calc(100% - 18px) 0
+  );
+}
+
+.hud-login__panel {
+  --hf-cut: var(--chamfer-lg);
+  --hf-fill: var(--color-surface);
+  --hf-line: var(--color-border-strong);
+  filter: drop-shadow(0 24px 40px var(--color-shadow));
+}
+
+.hud-login__mark {
+  --hf-cut: var(--chamfer-sm);
+  --hf-fill: var(--color-action);
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  color: var(--color-action-text);
+}
+
+.hud-login__name {
+  font-family: var(--font-family-display);
+  font-stretch: var(--font-stretch-display);
+  font-weight: var(--font-weight-display);
+  font-size: var(--font-size-2xl);
+  letter-spacing: var(--font-tracking-display);
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+/* ---------- Compact rail on short viewports (Q01) ---------- */
+
+@media (max-height: 860px) {
+  .hud-rail__logo {
+    height: 52px;
+  }
+
+  .hud-rail__trace {
+    display: none;
+  }
+
+  .hud-nav-item {
+    height: 48px;
+  }
+
+  .hud-rail__divider {
+    margin: var(--space-1) 0;
+  }
+
+  .hud-rail__groups {
+    gap: var(--space-1);
+  }
+}
+
+/* ---------- Menu highlight (H04): fill, blue bar, inset focus ring ---------- */
+
+.hud-menu-item.hud-menu-item[data-highlighted],
+.hud-menu-item.hud-menu-item:focus-visible,
+[cmdk-item][cmdk-item][data-selected="true"] {
+  background: color-mix(
+    in srgb,
+    var(--color-action) 30%,
+    var(--color-surface-raised)
+  );
+  box-shadow: inset 2px 0 0 var(--color-action);
+  color: var(--color-text);
+}
+
+.hud-menu-item.hud-menu-item[data-highlighted]:focus-visible,
+.hud-menu-item.hud-menu-item:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+
+/* ---------- Focus extras (A07, A09) ---------- */
+
+.hud-rail__logo:focus-visible {
+  outline-offset: calc(var(--focus-width) * -2);
+}
+
+.scrollbar-container:focus-visible,
+.no-scrollbar:focus-visible {
+  outline: var(--focus-width) solid var(--color-focus);
+  outline-offset: calc(var(--focus-width) * -1);
+}
+
+/* ---------- Disabled icon toggle (H19): dashed outline, not "off" ---------- */
+
+.hud-itog.is-disabled,
+.hud-itog:disabled {
+  --hf-line: transparent;
+  --hf-fill: transparent;
+  border: 1px dashed var(--color-border-strong);
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---------- Forced colors (A06) ----------
+   Pseudo-layer fills and lines are dropped by the browser in forced colors,
+   so frames become real borders and states use system colors. */
+
+@media (forced-colors: active) {
+  .hf {
+    border: 1px solid ButtonText;
+  }
+
+  .hf::before,
+  .hf::after,
+  .hud-tile__frame {
+    display: none;
+  }
+
+  .hf-bg {
+    border: 1px solid CanvasText;
+  }
+
+  .hud-switch-thumb,
+  .hud-slider-thumb {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+
+  [data-state="checked"] > .hud-switch-thumb {
+    background: Highlight;
+  }
+
+  [role="switch"][data-state="checked"] {
+    border-color: Highlight;
+  }
+
+  .hud-nav-item[aria-current="page"],
+  .hud-nav-item.is-active,
+  .hud-itog.is-on,
+  .hud-gchip.is-selected,
+  .hud-seg__item[data-state="on"],
+  .hud-btn--select {
+    border-color: Highlight;
+    outline: var(--focus-width) solid Highlight;
+    outline-offset: calc(var(--focus-width) * -1);
+  }
+
+  .hud-nav-item__notch,
+  .hud-itog__tick,
+  .hud-mk {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  .hud-brackets {
+    forced-color-adjust: none;
+    color: CanvasText;
+  }
+
+  .hud-menu-item[data-highlighted] {
+    outline: var(--focus-width) solid Highlight;
+    outline-offset: calc(var(--focus-width) * -1);
+  }
+}
+
+/* ---------- Reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .hud-skel {
+    animation: none;
+  }
+}

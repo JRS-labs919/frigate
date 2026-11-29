@@ -133,7 +133,7 @@ export function ChatComposer({
           </Button>
         ) : (
           <Button
-            variant="select"
+            variant="secondary"
             className="size-10 shrink-0 rounded-full"
             disabled={!input.trim() || isLoading}
             onClick={() => sendMessage()}

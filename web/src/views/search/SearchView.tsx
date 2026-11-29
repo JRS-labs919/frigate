@@ -1,4 +1,5 @@
 import SearchThumbnail from "@/components/card/SearchThumbnail";
+import { HudEmptyIcon } from "@/components/hud/HudDecor";
 import SearchFilterGroup from "@/components/filter/SearchFilterGroup";
 import ActivityIndicator from "@/components/indicators/activity-indicator";
 import SearchDetailDialog, {
@@ -602,7 +603,7 @@ export default function SearchView({
               ) : (
                 <div
                   className={cn(
-                    "scrollbar-container flex justify-center gap-2 overflow-x-auto",
+                    "scrollbar-container -my-1 flex justify-center gap-2 overflow-x-auto px-1 py-1",
                     "h-10 w-full justify-between md:justify-start lg:justify-end",
                   )}
                 >
@@ -625,9 +626,11 @@ export default function SearchView({
         className="no-scrollbar flex flex-1 flex-wrap content-start gap-2 overflow-y-auto"
       >
         {uniqueResults?.length == 0 && !isLoading && (
-          <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center text-center">
-            <LuSearchX className="size-16" />
-            {t("noTrackedObjects")}
+          <div className="absolute left-1/2 top-1/2 isolate flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-3 text-center">
+            <HudEmptyIcon>
+              <LuSearchX className="size-10" />
+            </HudEmptyIcon>
+            <div className="hud-empty__title">{t("noTrackedObjects")}</div>
           </div>
         )}
 
@@ -681,7 +684,7 @@ export default function SearchView({
                           <Tooltip>
                             <TooltipTrigger>
                               <Chip
-                                className={`flex select-none items-center justify-between space-x-1 bg-gray-500 bg-gradient-to-br from-gray-400 to-gray-500 text-xs text-white smart-capitalize`}
+                                className={`flex select-none items-center justify-between space-x-1 rounded-none bg-hud-ink text-xs text-hud-ink-text text-white smart-capitalize`}
                               >
                                 {value.search_source == "thumbnail" ? (
                                   <LuImage className="size-3" />

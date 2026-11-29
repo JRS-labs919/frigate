@@ -1143,7 +1143,7 @@ export function ConfigSection({
               )}
               <Button
                 onClick={handleSave}
-                variant="select"
+                variant="secondary"
                 disabled={
                   !hasChanges ||
                   hasValidationErrors ||

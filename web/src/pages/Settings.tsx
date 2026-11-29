@@ -1772,7 +1772,7 @@ export default function Settings() {
                             {group.label === "cameras" &&
                               renderedExpanded &&
                               selectedCamera && (
-                                <div className="max-w-full break-words text-xs text-secondary-foreground/80 smart-capitalize">
+                                <div className="max-w-full break-words text-xs text-secondary-foreground smart-capitalize">
                                   <CameraNameLabel camera={selectedCamera} />
                                 </div>
                               )}
@@ -1825,7 +1825,7 @@ export default function Settings() {
                   </Button>
                   <Button
                     onClick={handleSaveAll}
-                    variant="select"
+                    variant="secondary"
                     size="sm"
                     disabled={
                       isSavingAll ||
@@ -1996,7 +1996,7 @@ export default function Settings() {
                 })}
               </Button>
               <Button
-                variant="select"
+                variant="secondary"
                 size="sm"
                 onClick={handleSaveAll}
                 disabled={
@@ -2110,7 +2110,7 @@ export default function Settings() {
                                 "ml-2 pl-0 text-sm",
                                 hasActiveItem
                                   ? "text-primary"
-                                  : "text-sidebar-foreground/80",
+                                  : "text-sidebar-foreground",
                               )}
                             >
                               <CollapsibleTrigger
@@ -2130,8 +2130,8 @@ export default function Settings() {
                                         className={cn(
                                           "max-w-full break-words text-xs smart-capitalize",
                                           hasActiveItem
-                                            ? "text-primary/60"
-                                            : "text-sidebar-foreground/80",
+                                            ? "text-muted-foreground"
+                                            : "text-sidebar-foreground",
                                         )}
                                       >
                                         <CameraNameLabel

@@ -132,7 +132,7 @@ export default function CreateFaceWizardDialog({
             forbiddenErrorMessage={t("description.nameCannotContainHash")}
           >
             <div className="flex flex-col-reverse gap-2 py-2 sm:flex-row sm:justify-end">
-              <Button variant="select" type="submit">
+              <Button variant="secondary" type="submit">
                 {t("button.next", { ns: "common" })}
               </Button>
             </div>
@@ -145,7 +145,7 @@ export default function CreateFaceWizardDialog({
             </div>
             <ImageEntry onSave={onUploadImage}>
               <div className="flex flex-col-reverse gap-2 py-2 sm:flex-row sm:justify-end">
-                <Button variant="select" type="submit">
+                <Button variant="secondary" type="submit">
                   {t("button.next", { ns: "common" })}
                 </Button>
               </div>
@@ -175,7 +175,7 @@ export default function CreateFaceWizardDialog({
             </div>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button
-                variant="select"
+                variant="secondary"
                 onClick={() => {
                   onFinish();
                   handleReset();

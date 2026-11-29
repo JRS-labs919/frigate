@@ -1006,7 +1006,7 @@ export default function ZoneEditPane({
               {t("button.cancel", { ns: "common" })}
             </Button>
             <Button
-              variant="select"
+              variant="secondary"
               disabled={isLoading || !canSave}
               className="flex flex-1"
               aria-label={t("button.save", { ns: "common" })}

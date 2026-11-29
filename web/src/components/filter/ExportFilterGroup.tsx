@@ -51,7 +51,7 @@ export default function ExportFilterGroup({
   return (
     <div
       className={cn(
-        "scrollbar-container flex justify-center gap-2 overflow-x-auto",
+        "scrollbar-container -my-1 flex justify-center gap-2 overflow-x-auto px-1 py-1",
         className,
       )}
     >

@@ -80,7 +80,7 @@ export default function GPUInfoDialog({
             </Button>
             <Button
               aria-label={t("general.hardwareInfo.gpuInfo.copyInfo.label")}
-              variant="select"
+              variant="secondary"
               onClick={() => onCopyInfo()}
             >
               {t("button.copy", { ns: "common" })}
@@ -139,7 +139,7 @@ export default function GPUInfoDialog({
             </Button>
             <Button
               aria-label={t("general.hardwareInfo.gpuInfo.copyInfo.label")}
-              variant="select"
+              variant="secondary"
               onClick={() => onCopyInfo()}
             >
               {t("button.copy", { ns: "common" })}

@@ -78,7 +78,7 @@ export default function LivePlayer({
   onError,
   onResetLiveMode,
 }: LivePlayerProps) {
-  const { t } = useTranslation(["components/player"]);
+  const { t } = useTranslation(["components/player", "common"]);
 
   const internalContainerRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
@@ -253,6 +253,11 @@ export default function LivePlayer({
     return <ActivityIndicator />;
   }
 
+  // HUD tile (B15): on the dashboard the media is clipped to the chamfer, the
+  // frame line and brackets are painted above it, never over the center
+  const mediaClass = inDashboard ? "hud-tile__media" : "rounded-lg";
+  const isLive = (showStillWithoutActivity && !liveReady) || liveReady;
+
   let player;
   if (!autoLive || !streamName || !cameraEnabled) {
     player = null;
@@ -260,7 +265,7 @@ export default function LivePlayer({
     player = (
       <WebRtcPlayer
         key={"webrtc_" + key}
-        className={`size-full rounded-lg md:rounded-2xl ${liveReady ? "" : "hidden"}`}
+        className={cn("size-full", mediaClass, !liveReady && "hidden")}
         camera={streamName}
         playbackEnabled={cameraActive || liveReady}
         getStats={showStats}
@@ -279,7 +284,7 @@ export default function LivePlayer({
       player = (
         <MSEPlayer
           key={"mse_" + key}
-          className={`size-full rounded-lg md:rounded-2xl ${liveReady ? "" : "hidden"}`}
+          className={cn("size-full", mediaClass, !liveReady && "hidden")}
           camera={streamName}
           playbackEnabled={cameraActive || liveReady}
           audioEnabled={playAudio}
@@ -305,7 +310,7 @@ export default function LivePlayer({
       player = (
         <JSMpegPlayer
           key={"jsmpeg_" + key}
-          className="flex justify-center overflow-hidden rounded-lg md:rounded-2xl"
+          className={cn("flex justify-center overflow-hidden", mediaClass)}
           camera={cameraConfig.name}
           width={cameraConfig.detect.width}
           height={cameraConfig.detect.height}
@@ -322,7 +327,7 @@ export default function LivePlayer({
       player = null;
     }
   } else {
-    player = <ActivityIndicator />;
+    player = <ActivityIndicator className="w-full text-hud-ink-text" />;
   }
 
   return (
@@ -338,13 +343,36 @@ export default function LivePlayer({
       data-camera={cameraConfig.name}
       className={cn(
         "relative flex w-full cursor-pointer justify-center outline",
+        inDashboard && "hf hud-tile",
+        inDashboard && offline && "hud-tile--offline",
         activeTracking &&
           ((showStillWithoutActivity && !liveReady) || liveReady)
-          ? "outline-3 rounded-lg shadow-severity_alert outline-severity_alert md:rounded-2xl"
+          ? "outline-3 shadow-severity_alert outline-severity_alert"
           : "outline-0 outline-background",
-        "transition-all duration-500",
+        "transition-[box-shadow] duration-500",
+        "focus-visible:!outline-2 focus-visible:!outline-offset-2 focus-visible:!outline-hud-focus",
         className,
       )}
+      {...(inDashboard && onClick
+        ? {
+            role: "button",
+            tabIndex: 0,
+            "aria-label": `${cameraName}, ${
+              offline
+                ? t("hud.offline", { ns: "common" })
+                : t("hud.live", { ns: "common" })
+            }`,
+            onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+              if (
+                e.target === e.currentTarget &&
+                (e.key === "Enter" || e.key === " ")
+              ) {
+                e.preventDefault();
+                onClick();
+              }
+            },
+          }
+        : {})}
       onClick={onClick}
       onAuxClick={(e) => {
         if (e.button === 1) {
@@ -355,26 +383,31 @@ export default function LivePlayer({
       {cameraEnabled &&
         ((showStillWithoutActivity && !liveReady) || liveReady) && (
           <ImageShadowOverlay
-            upperClassName="md:rounded-2xl"
-            lowerClassName="md:rounded-2xl"
+            upperClassName={inDashboard ? "hud-tile__media rounded-none" : ""}
+            lowerClassName={inDashboard ? "rounded-none" : ""}
           />
         )}
       {player}
       {cameraEnabled &&
         !offline &&
         (!showStillWithoutActivity || isReEnabling) &&
-        !liveReady && <ActivityIndicator />}
+        !liveReady && (
+          <ActivityIndicator className="w-full text-hud-ink-text" />
+        )}
 
       {((showStillWithoutActivity && !liveReady) || liveReady) &&
         objects.length > 0 && (
-          <div className="absolute left-0 top-2 z-40">
+          <div
+            className={cn(
+              "absolute z-40",
+              inDashboard ? "bottom-2 left-1" : "left-0 top-2",
+            )}
+          >
             <Tooltip>
               <div className="flex">
                 <TooltipTrigger asChild>
-                  <div className="mx-3 pb-1 text-sm text-white">
-                    <Chip
-                      className={`z-0 flex items-start justify-between space-x-1 bg-gray-500 bg-gradient-to-br from-gray-400 to-gray-500`}
-                    >
+                  <div className="mx-3 pb-1 text-sm text-hud-ink-text">
+                    <Chip className="z-0 flex items-start justify-between gap-1 rounded-none bg-hud-ink px-1.5 py-1">
                       {[
                         ...new Set([
                           ...(objects || []).map(({ label }) => label),
@@ -384,7 +417,7 @@ export default function LivePlayer({
                           return getIconForLabel(
                             label,
                             "object",
-                            "size-3 text-white",
+                            "size-3 text-hud-ink-text",
                           );
                         })
                         .sort()}
@@ -420,6 +453,7 @@ export default function LivePlayer({
       <div
         className={cn(
           "absolute inset-0 w-full",
+          inDashboard && "hud-tile__media",
           showStillWithoutActivity &&
             !liveReady &&
             !isReEnabling &&
@@ -440,11 +474,14 @@ export default function LivePlayer({
 
       {offline && inDashboard && (
         <>
-          <div className="absolute inset-0 rounded-lg bg-black/50 md:rounded-2xl" />
+          <div className="hud-tile__media hud-tile__hatch absolute inset-px opacity-90" />
           <div className="absolute inset-0 left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center">
-            <div className="flex flex-col items-center justify-center gap-2 rounded-lg bg-background/50 p-3 text-center">
-              <div>{t("streamOffline.title")}</div>
-              <TbExclamationCircle className="size-6" />
+            <div className="flex flex-col items-center justify-center gap-2 p-3 text-center text-muted-foreground">
+              <TbExclamationCircle
+                className="size-6 text-danger"
+                aria-hidden="true"
+              />
+              <div className="text-foreground">{t("streamOffline.title")}</div>
               {!isCompact && (
                 <p className="text-center text-sm">
                   <Trans
@@ -464,7 +501,7 @@ export default function LivePlayer({
 
       {offline && !showStillWithoutActivity && cameraEnabled && (
         <div className="absolute inset-0 left-1/2 top-1/2 flex h-96 w-96 -translate-x-1/2 -translate-y-1/2">
-          <div className="flex flex-col items-center justify-center rounded-lg bg-background/50 p-5">
+          <div className="flex flex-col items-center justify-center bg-background/60 p-5">
             <p className="my-5 text-lg">{t("streamOffline.title")}</p>
             <TbExclamationCircle className="mb-3 size-10" />
             {!isCompact && (
@@ -484,9 +521,19 @@ export default function LivePlayer({
       )}
 
       {!cameraEnabled && (
-        <div className="relative flex h-full w-full items-center justify-center rounded-2xl border border-secondary-foreground bg-background_alt">
+        <div
+          className={cn(
+            "relative flex h-full w-full items-center justify-center bg-background_alt",
+            inDashboard
+              ? "hud-tile__media hud-tile__hatch"
+              : "rounded-lg border border-hud-border-strong",
+          )}
+        >
           <div className="flex h-32 flex-col items-center justify-center rounded-lg p-4 md:h-48 md:w-48">
-            <LuVideoOff className="mb-2 size-8 md:size-10" />
+            <LuVideoOff
+              className="mb-2 size-8 text-muted-foreground md:size-10"
+              aria-hidden="true"
+            />
             <p className="max-w-32 text-center text-sm md:max-w-40 md:text-base">
               {t("cameraOff")}
             </p>
@@ -494,23 +541,67 @@ export default function LivePlayer({
         </div>
       )}
 
-      <div className="absolute right-2 top-2 flex items-center gap-3">
+      {inDashboard && (
+        <>
+          <span className="hud-tile__frame" aria-hidden="true" />
+          <span className="hud-brackets z-20" aria-hidden="true" />
+        </>
+      )}
+      <div
+        className={cn(
+          "pointer-events-none absolute top-2 z-30 flex max-w-[calc(100%-2rem)] items-center gap-3",
+          inDashboard ? "left-3" : "right-2",
+        )}
+      >
         {(alwaysShowCameraName ||
           (offline && showStillWithoutActivity) ||
-          !cameraEnabled) && (
-          <Chip
-            className={`z-0 flex items-start justify-between space-x-1 bg-gray-500 bg-gradient-to-br from-gray-400 to-gray-500 text-xs capitalize`}
-          >
-            {cameraName}
-          </Chip>
-        )}
-        {autoLive &&
-          !offline &&
-          activeMotion &&
-          ((showStillWithoutActivity && !liveReady) || liveReady) && (
-            <MdCircle className="mr-2 size-2 animate-pulse text-danger shadow-danger drop-shadow-md" />
+          !cameraEnabled) &&
+          (inDashboard ? (
+            <span className="hud-lbar">
+              <span
+                className={cn(
+                  "hud-mk",
+                  offline || !cameraEnabled
+                    ? "hud-mk--offline"
+                    : liveReady
+                      ? "hud-mk--live"
+                      : "hud-mk--online",
+                )}
+                aria-hidden="true"
+              />
+              <span className="hud-lbar__text">{cameraName}</span>
+              {(offline || liveReady) && (
+                <>
+                  <span className="hud-lbar__sep" aria-hidden="true" />
+                  <span>
+                    {offline
+                      ? t("hud.offline", { ns: "common" })
+                      : t("hud.live", { ns: "common" })}
+                  </span>
+                </>
+              )}
+            </span>
+          ) : (
+            <Chip className="z-0 flex items-start justify-between space-x-1 rounded-none bg-hud-ink font-mono text-xs uppercase tracking-[0.08em] text-hud-ink-text">
+              {cameraName}
+            </Chip>
+          ))}
+        {inDashboard &&
+          !alwaysShowCameraName &&
+          !(offline && showStillWithoutActivity) &&
+          cameraEnabled &&
+          liveReady && (
+            <span className="hud-lbar">
+              <span className="hud-mk hud-mk--live" aria-hidden="true" />
+              <span>{t("hud.live", { ns: "common" })}</span>
+            </span>
           )}
       </div>
+      {autoLive && !offline && activeMotion && isLive && (
+        <div className="pointer-events-none absolute right-3 top-3 z-30 flex items-center">
+          <MdCircle className="size-2 animate-pulse text-danger shadow-danger drop-shadow-md" />
+        </div>
+      )}
       {showStats && (
         <PlayerStats stats={stats} minimal={cameraRef !== undefined} />
       )}

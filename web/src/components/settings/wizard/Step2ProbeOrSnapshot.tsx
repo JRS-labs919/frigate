@@ -653,7 +653,7 @@ function ProbeFooterButtons({
           <Button
             type="button"
             disabled
-            variant="select"
+            variant="secondary"
             className="flex items-center justify-center gap-2 sm:flex-1"
           >
             <ActivityIndicator className="size-4" />
@@ -676,7 +676,7 @@ function ProbeFooterButtons({
           <Button
             type="button"
             onClick={onRetry}
-            variant="select"
+            variant="secondary"
             className="flex items-center justify-center gap-2 sm:flex-1"
           >
             {t("cameraWizard.step2.retry")}
@@ -698,7 +698,7 @@ function ProbeFooterButtons({
           <Button
             type="button"
             onClick={onContinue}
-            variant="select"
+            variant="secondary"
             className="flex items-center justify-center gap-2 sm:flex-1"
           >
             {t("button.continue", { ns: "common" })}
@@ -708,7 +708,7 @@ function ProbeFooterButtons({
             type="button"
             onClick={onManualTest}
             disabled={isTesting}
-            variant="select"
+            variant="secondary"
             className="flex items-center justify-center gap-2 sm:flex-1"
           >
             {isTesting ? (
@@ -735,7 +735,7 @@ function ProbeFooterButtons({
         type="button"
         onClick={onTestAll}
         disabled={isTesting || (candidateCount ?? 0) === 0}
-        variant="select"
+        variant="secondary"
         className="flex items-center justify-center gap-2 sm:flex-1"
       >
         {t("button.next", { ns: "common" })}

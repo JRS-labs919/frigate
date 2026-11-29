@@ -321,5 +321,35 @@
   "validation_errors": "Validation Errors",
   "credentialField": {
     "savedPlaceholder": "Saved — leave blank to keep current"
+  },
+  "hud": {
+    "home": "Frigate home",
+    "mainNavigation": "Main navigation",
+    "statusStrip": "System status",
+    "systemTime": "System time",
+    "live": "Live",
+    "offline": "Offline",
+    "ptzControls": "Camera controls",
+    "panTilt": "Pan / tilt",
+    "zoom": "Zoom",
+    "focus": "Focus",
+    "productName": "Frigate",
+    "productTagline": "Network video recorder",
+    "severityAlert": "Alert",
+    "severityDetection": "Detection",
+    "severityMotion": "Motion",
+    "nav": {
+      "live": "Live",
+      "review": "Review",
+      "explore": "Explore",
+      "export": "Export",
+      "faces": "Faces",
+      "classify": "Classify",
+      "chat": "Chat",
+      "playground": "Playground"
+    },
+    "severityLetterAlert": "A",
+    "severityLetterDetection": "D",
+    "severityLetterMotion": "M"
   }
 }

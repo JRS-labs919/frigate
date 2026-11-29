@@ -5,6 +5,8 @@
 @import "/themes/theme-high-contrast.css";
 @import "/themes/theme-nord.css";
 @import "/themes/theme-red.css";
+@import "/themes/hud-tokens.css";
+@import "./hud.css";
 
 @tailwind base;
 @tailwind components;
@@ -176,7 +178,7 @@ html {
 }
 
 .react-grid-item.react-grid-placeholder {
-  border: 3px solid #a00000 !important;
+  border: 2px dashed var(--color-accent) !important;
   opacity: 0.5 !important;
 }
 

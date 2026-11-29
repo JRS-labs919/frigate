@@ -186,7 +186,7 @@ export default function SearchFilterGroup({
   return (
     <div
       className={cn(
-        "scrollbar-container flex justify-center gap-2 overflow-x-auto",
+        "scrollbar-container -my-1 flex justify-center gap-2 overflow-x-auto px-1 py-1",
         className,
       )}
     >
@@ -448,7 +448,7 @@ export function GeneralFilterContent({
       <div className="flex items-center justify-evenly p-2">
         <Button
           aria-label={t("button.apply", { ns: "common" })}
-          variant="select"
+          variant="secondary"
           onClick={() => {
             if (selectedLabels != currentLabels) {
               updateLabelFilter(currentLabels);
@@ -622,7 +622,7 @@ export function SortTypeContent({
       <div className="flex items-center justify-evenly p-2">
         <Button
           aria-label={t("button.apply", { ns: "common" })}
-          variant="select"
+          variant="secondary"
           onClick={() => {
             if (selectedSortType != currentSortType) {
               updateSortType(currentSortType);

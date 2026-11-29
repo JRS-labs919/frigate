@@ -461,7 +461,7 @@ export default function ObjectMaskEditPane({
                   {t("button.cancel", { ns: "common" })}
                 </Button>
                 <Button
-                  variant="select"
+                  variant="secondary"
                   disabled={isLoading || !form.formState.isValid}
                   className="flex flex-1"
                   aria-label={t("button.save", { ns: "common" })}

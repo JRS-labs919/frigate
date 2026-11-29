@@ -99,7 +99,7 @@ export function ChatPaperclipButton({
             />
             <Button
               size="sm"
-              variant="select"
+              variant="secondary"
               className="h-8"
               disabled={!pasteId.trim() || !EVENT_ID_RE.test(pasteId.trim())}
               onClick={handlePasteSubmit}

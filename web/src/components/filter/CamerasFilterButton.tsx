@@ -258,7 +258,7 @@ export function CamerasFilterContent({
       <div className="flex items-center justify-evenly p-2">
         <Button
           aria-label={t("button.apply", { ns: "common" })}
-          variant="select"
+          variant="secondary"
           disabled={currentCameras?.length === 0}
           onClick={() => {
             updateCameraFilter(currentCameras);

@@ -25,12 +25,12 @@ export default function StepIndicator({
           <div
             key={idx}
             className={cn(
-              "size-3 rounded-full border border-primary/10 transition-colors",
+              "h-1.5 w-6 border transition-colors",
               currentStep === idx
-                ? "bg-selected"
+                ? "border-selected bg-selected"
                 : currentStep > idx
-                  ? "bg-muted-foreground"
-                  : "bg-muted",
+                  ? "border-muted-foreground bg-muted-foreground"
+                  : "border-hud-border-strong bg-transparent",
             )}
           />
         ))}
@@ -45,8 +45,10 @@ export default function StepIndicator({
         <div key={idx} className="flex flex-col items-center gap-2">
           <div
             className={cn(
-              "flex size-16 items-center justify-center rounded-full",
-              currentStep == idx ? "bg-selected" : "border-2 border-selected",
+              "flex size-16 items-center justify-center rounded-full font-mono",
+              currentStep == idx
+                ? "bg-selected text-selected-foreground"
+                : "border-2 border-selected",
             )}
           >
             {idx + 1}

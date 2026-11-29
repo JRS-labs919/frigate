@@ -14,7 +14,12 @@ const Heading = ({
   switch (as) {
     case "h1":
       return (
-        <h1 className={cn("scroll-m-20 text-3xl font-extrabold", className)}>
+        <h1
+          className={cn(
+            "scroll-m-20 font-display text-2xl font-bold",
+            className,
+          )}
+        >
           {children}
         </h1>
       );
@@ -22,7 +27,7 @@ const Heading = ({
       return (
         <h2
           className={cn(
-            "mb-3 scroll-m-20 text-3xl font-semibold transition-colors first:mt-0",
+            "mb-3 scroll-m-20 font-display text-xl font-semibold transition-colors first:mt-0",
             className,
           )}
         >
@@ -31,19 +36,34 @@ const Heading = ({
       );
     case "h3":
       return (
-        <h3 className={cn("mb-3 scroll-m-20 text-2xl font-medium", className)}>
+        <h3
+          className={cn(
+            "mb-3 scroll-m-20 font-display text-lg font-semibold",
+            className,
+          )}
+        >
           {children}
         </h3>
       );
     case "h4":
       return (
-        <h4 className={cn("scroll-m-20 text-xl font-medium", className)}>
+        <h4
+          className={cn(
+            "scroll-m-20 font-display text-base font-semibold",
+            className,
+          )}
+        >
           {children}
         </h4>
       );
     default:
       return (
-        <h1 className={cn("scroll-m-20 text-3xl font-extrabold", className)}>
+        <h1
+          className={cn(
+            "scroll-m-20 font-display text-2xl font-bold",
+            className,
+          )}
+        >
           {children}
         </h1>
       );

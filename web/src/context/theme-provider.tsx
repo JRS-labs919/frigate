@@ -32,6 +32,9 @@ type ThemeProviderProps = {
   defaultTheme?: Theme;
   defaultColorScheme?: ColorScheme;
   storageKey?: string;
+  /** Older storage key whose color scheme is carried over once. Its theme is
+   * ignored so the new default theme applies to existing browsers. */
+  legacyStorageKey?: string;
 };
 
 type ThemeProviderState = {
@@ -43,7 +46,7 @@ type ThemeProviderState = {
 };
 
 const initialState: ThemeProviderState = {
-  theme: "system",
+  theme: "dark",
   systemTheme: undefined,
   colorScheme: "theme-default",
   setTheme: () => null,
@@ -55,7 +58,8 @@ const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
 function updateThemeMetaTags(theme: ActiveTheme): void {
   const isDark = theme === "dark";
   const metaDefinitions = [
-    { name: "theme-color", content: isDark ? "#000000" : "#ffffff" },
+    // bg-alt of the HUD tokens, the color of the rail and status strip
+    { name: "theme-color", content: isDark ? "#090D17" : "#E9ECF6" },
     {
       name: "apple-mobile-web-app-status-bar-style",
       content: isDark ? "black" : "default",
@@ -80,9 +84,10 @@ function updateThemeMetaTags(theme: ActiveTheme): void {
 
 export function ThemeProvider({
   children,
-  defaultTheme = "system",
+  defaultTheme = "dark",
   defaultColorScheme = "theme-default",
-  storageKey = "frigate-ui-theme",
+  storageKey = "frigate-ui-theme-v2",
+  legacyStorageKey,
   ...props
 }: ThemeProviderProps) {
   const [theme, setTheme] = useState<Theme>(() => {
@@ -98,7 +103,12 @@ export function ThemeProvider({
 
   const [colorScheme, setColorScheme] = useState<ColorScheme>(() => {
     try {
-      const storedData = JSON.parse(localStorage.getItem(storageKey) || "{}");
+      const stored = localStorage.getItem(storageKey);
+      const legacy =
+        stored === null && legacyStorageKey
+          ? localStorage.getItem(legacyStorageKey)
+          : null;
+      const storedData = JSON.parse(stored || legacy || "{}");
       return storedData.colorScheme === "default"
         ? defaultColorScheme
         : storedData.colorScheme || defaultColorScheme;
@@ -134,7 +144,14 @@ export function ThemeProvider({
 
     root.classList.add(theme, colorScheme);
 
-    updateThemeMetaTags(systemTheme ?? (theme === "system" ? "light" : theme));
+    const activeTheme: ActiveTheme =
+      systemTheme ?? (theme === "system" ? "light" : theme);
+
+    updateThemeMetaTags(activeTheme);
+
+    // the HUD tokens (themes/hud-tokens.css) key their dark values on
+    // data-theme, so mirror the active theme there as well
+    root.dataset.theme = activeTheme;
 
     if (systemTheme) {
       root.classList.add(systemTheme);

@@ -1,4 +1,5 @@
 import { baseUrl } from "@/api/baseUrl";
+import { HudEmptyIcon } from "@/components/hud/HudDecor";
 import { useJobStatus } from "@/api/ws";
 import {
   ActiveExportJobCard,
@@ -1033,9 +1034,11 @@ function AllExportsView({
       ) : isLoading ? (
         <ActivityIndicator className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" />
       ) : (
-        <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center text-center">
-          <LuFolderX className="size-16" />
-          {t("noExports")}
+        <div className="absolute left-1/2 top-1/2 isolate flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-3 text-center">
+          <HudEmptyIcon>
+            <LuFolderX className="size-10" />
+          </HudEmptyIcon>
+          <div className="hud-empty__title">{t("noExports")}</div>
         </div>
       )}
     </div>
@@ -1280,7 +1283,7 @@ function CaseEditorDialog({
               {t("button.cancel", { ns: "common" })}
             </Button>
             <Button
-              variant="select"
+              variant="secondary"
               disabled={name.trim().length === 0}
               onClick={() =>
                 void onSave({
@@ -1430,7 +1433,7 @@ function CaseAddExportDialog({
             {t("button.cancel", { ns: "common" })}
           </Button>
           <Button
-            variant="select"
+            variant="secondary"
             disabled={selectedIds.length === 0 || isAdding}
             onClick={() => void handleAdd()}
           >

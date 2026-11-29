@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import ActivityIndicator from "@/components/indicators/activity-indicator";
 import { FrigateConfig } from "@/types/frigateConfig";
 import useSWR from "swr";
-import Heading from "@/components/ui/heading";
 import { User } from "@/types/user";
 import { Button } from "@/components/ui/button";
 import SetPasswordDialog from "@/components/overlay/SetPasswordDialog";
@@ -407,9 +407,11 @@ export default function AuthenticationView({
     <>
       <div className="mb-5 flex flex-row items-center justify-between gap-2 md:mr-3">
         <div className="flex flex-col items-start">
-          <Heading as="h4" className="mb-2">
-            {t("users.management.title")}
-          </Heading>
+          <HudSectionHeader
+            as="h4"
+            className="mb-2"
+            label={t("users.management.title")}
+          />
           <p className="text-sm text-muted-foreground">
             {t("users.management.desc")}
           </p>
@@ -602,9 +604,11 @@ export default function AuthenticationView({
     <>
       <div className="mb-5 flex flex-row items-center justify-between gap-2 md:mr-3">
         <div className="flex flex-col items-start">
-          <Heading as="h4" className="mb-2">
-            {t("roles.management.title")}
-          </Heading>
+          <HudSectionHeader
+            as="h4"
+            className="mb-2"
+            label={t("roles.management.title")}
+          />
           <p className="text-sm text-muted-foreground">
             {t("roles.management.desc")}
           </p>

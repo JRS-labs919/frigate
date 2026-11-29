@@ -418,7 +418,7 @@ function TopicFilterContent({
       <div className="flex items-center justify-evenly p-2">
         <Button
           aria-label={t("button.apply", { ns: "common" })}
-          variant="select"
+          variant="secondary"
           size="sm"
           onClick={onApply}
         >
@@ -586,7 +586,7 @@ function WsCamerasFilterContent({
       <div className="flex items-center justify-evenly p-2">
         <Button
           aria-label={t("button.apply", { ns: "common" })}
-          variant="select"
+          variant="secondary"
           size="sm"
           disabled={currentCameras?.length === 0}
           onClick={onApply}

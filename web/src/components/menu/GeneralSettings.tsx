@@ -220,22 +220,30 @@ export default function GeneralSettings({
   return (
     <>
       <Container>
-        <Trigger>
+        <Trigger
+          aria-label={t("menu.settings")}
+          className={cn(
+            isDesktop ? "flex" : "flex min-w-0 flex-1 self-stretch",
+            "focus-visible:outline-offset-0",
+          )}
+        >
           <Tooltip>
             <TooltipTrigger asChild>
               <div
                 className={cn(
-                  "flex flex-col items-center justify-center",
                   isDesktop
-                    ? "cursor-pointer rounded-lg bg-secondary text-secondary-foreground hover:bg-muted"
-                    : "text-secondary-foreground",
-                  large && "size-12",
+                    ? "hf hf--2 hud-nav-item cursor-pointer"
+                    : "hud-bbar__item w-full",
                   className,
                 )}
               >
                 <LuSettings
-                  className={cn("md:m-[6px]", large ? "size-6" : "size-5")}
+                  className={large ? "size-6" : "size-5"}
+                  aria-hidden="true"
                 />
+                <span className="hud-nav-item__label" aria-hidden="true">
+                  {t("menu.settings")}
+                </span>
               </div>
             </TooltipTrigger>
             <TooltipPortal>
@@ -314,7 +322,10 @@ export default function GeneralSettings({
                   }
                   aria-label={t("menu.user.logout", { ns: "common" })}
                 >
-                  <a className="flex" href={logoutUrl}>
+                  <a
+                    className="flex min-h-9 items-center py-2"
+                    href={logoutUrl}
+                  >
                     <LuLogOut className="mr-2 size-4" />
                     <span>{t("menu.user.logout", { ns: "common" })}</span>
                   </a>

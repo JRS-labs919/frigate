@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import { useTranslation } from "react-i18next";
 import type { SectionConfig } from "@/components/config-form/sections";
 import { ConfigSectionTemplate } from "@/components/config-form/sections";
@@ -14,7 +15,6 @@ import { getProfileColor } from "@/utils/profileColors";
 import { useDocDomain } from "@/hooks/use-doc-domain";
 import { Link } from "react-router-dom";
 import { LuExternalLink } from "react-icons/lu";
-import Heading from "@/components/ui/heading";
 
 export type SettingsPageProps = {
   selectedCamera?: string;
@@ -138,9 +138,10 @@ export function SingleSectionPage({
       <div className="mb-5 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-4">
           <div className="flex flex-col">
-            <Heading as="h4">
-              {t(`${sectionKey}.label`, { ns: sectionNamespace })}
-            </Heading>
+            <HudSectionHeader
+              as="h4"
+              label={t(`${sectionKey}.label`, { ns: sectionNamespace })}
+            />
             {i18n.exists(`${sectionKey}.description`, {
               ns: sectionNamespace,
             }) && (

@@ -1,4 +1,5 @@
 import useSWR from "swr";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import { FrigateStats } from "@/types/stats";
 import {
   startTransition,
@@ -204,9 +205,7 @@ export default function EnrichmentMetrics({
   return (
     <>
       <div className="scrollbar-container mt-4 flex size-full flex-col overflow-y-auto">
-        <div className="text-sm font-medium text-muted-foreground">
-          {t("enrichments.title")}
-        </div>
+        <HudSectionHeader label={t("enrichments.title")} />
         <div
           className={cn(
             "mt-4 grid w-full grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-4",

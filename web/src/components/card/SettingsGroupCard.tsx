@@ -13,8 +13,10 @@ type SettingsGroupCardProps = {
 
 export function SettingsGroupCard({ title, children }: SettingsGroupCardProps) {
   return (
-    <div className="space-y-4 rounded-lg border border-border/70 bg-card/30 p-4">
-      <div className="border-b border-border/60 pb-4 font-semibold text-primary-variant">
+    // HUD settings group card (library .sgroup): chamfered surface panel with
+    // a display title over a hairline
+    <div className="hf-bg space-y-4 p-4 [--hf-fill:var(--color-surface)] [--hf-line:var(--color-border)]">
+      <div className="hud-sgroup__title border-b border-border pb-3 text-foreground">
         {title}
       </div>
       {children}

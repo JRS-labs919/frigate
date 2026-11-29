@@ -86,15 +86,20 @@ export default function AccountSettings({ className }: AccountSettingsProps) {
         <Trigger asChild>
           <TooltipTrigger asChild>
             <div
+              role="button"
+              tabIndex={0}
+              aria-label={t("menu.user.account", { ns: "common" })}
               className={cn(
-                "flex flex-col items-center justify-center",
                 isDesktop
-                  ? "cursor-pointer rounded-lg bg-secondary text-secondary-foreground hover:bg-muted"
-                  : "text-secondary-foreground",
+                  ? "hf hf--2 hud-nav-item cursor-pointer"
+                  : "hud-bbar__item",
                 className,
               )}
             >
-              <VscAccount className="size-5 md:m-[6px]" />
+              <VscAccount className="size-5" aria-hidden="true" />
+              <span className="hud-nav-item__label" aria-hidden="true">
+                {t("menu.user.account", { ns: "common" })}
+              </span>
             </div>
           </TooltipTrigger>
         </Trigger>
@@ -150,7 +155,10 @@ export default function AccountSettings({ className }: AccountSettingsProps) {
             asChild
             aria-label={t("menu.user.logout", { ns: "common" })}
           >
-            <a href={logoutUrl} className="flex items-center gap-2">
+            <a
+              href={logoutUrl}
+              className="flex min-h-9 items-center gap-2 py-2"
+            >
               <LuLogOut className="mr-2 size-4" />
               <span>{t("menu.user.logout", { ns: "common" })}</span>
             </a>

@@ -26,6 +26,7 @@ import { isPWA } from "@/utils/isPWA";
 import { useTranslation } from "react-i18next";
 
 function Bottombar() {
+  const { t } = useTranslation(["common"]);
   const navItems = useNavigation("secondary");
 
   // Render 48px touch targets when they fit with even spacing, otherwise fall
@@ -67,28 +68,23 @@ function Bottombar() {
   }, [navItems]);
 
   return (
-    <div
+    <nav
       ref={containerRef}
+      data-bottombar="true"
+      aria-label={t("hud.mainNavigation", { ns: "common" })}
       className={cn(
-        "absolute inset-x-4 bottom-0 flex h-16 flex-row items-center justify-between",
+        "hud-bbar absolute inset-x-0 bottom-0 flex h-[60px] flex-row items-stretch",
         isMobile &&
-          (isPWA
-            ? "h-[calc(3rem+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] md:h-[calc(4rem+env(safe-area-inset-bottom))]"
-            : "h-12 md:h-16 md:pb-2"),
+          isPWA &&
+          "h-[calc(60px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)]",
       )}
     >
       {navItems.map((item) => (
-        <NavItem
-          key={item.id}
-          large={large}
-          className="p-2"
-          item={item}
-          Icon={item.icon}
-        />
+        <NavItem key={item.id} large={large} item={item} Icon={item.icon} />
       ))}
-      <GeneralSettings large={large} className="p-2" />
-      <StatusAlertNav large={large} className="p-2" />
-    </div>
+      <GeneralSettings large={large} />
+      <StatusAlertNav large={large} />
+    </nav>
   );
 }
 
@@ -158,17 +154,9 @@ function StatusAlertNav({ className, large }: StatusAlertNavProps) {
   return (
     <Drawer>
       <DrawerTrigger asChild>
-        <div
-          className={cn(
-            "flex flex-col items-center justify-center p-2",
-            large && "size-12",
-          )}
-        >
+        <div className="hud-bbar__item min-w-0 flex-1 self-stretch">
           <IoIosWarning
-            className={cn(
-              "text-danger md:m-[6px]",
-              large ? "size-6" : "size-5",
-            )}
+            className={cn("text-danger", large ? "size-6" : "size-5")}
           />
         </div>
       </DrawerTrigger>

@@ -409,13 +409,13 @@ export function ReviewTimeline({
                     }`}
                   >
                     <div
-                      className={`mx-auto rounded-full bg-destructive ${
+                      className={`mx-auto rounded-full bg-hud-danger-fill ${
                         dense
                           ? "w-12 md:w-20"
                           : segmentDuration < 60
                             ? "w-[80px]"
                             : "w-20"
-                      } h-5 ${isDraggingHandlebar && isMobile ? "fixed left-1/2 top-[18px] z-20 h-[30px] w-auto -translate-x-1/2 transform bg-destructive/80 px-3" : "static"} flex items-center justify-center`}
+                      } h-5 ${isDraggingHandlebar && isMobile ? "fixed left-1/2 top-[18px] z-20 h-[30px] w-auto -translate-x-1/2 transform bg-hud-danger-fill px-3" : "static"} flex items-center justify-center`}
                     >
                       <div
                         ref={handlebarTimeRef}
@@ -429,7 +429,7 @@ export function ReviewTimeline({
                 </div>
                 {/* TODO: determine if we should keep this tooltip */}
                 {false && isHandlebarInNoRecordingPeriod && (
-                  <div className="absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 rounded-md bg-destructive/80 px-4 py-1 text-center text-xs text-white shadow-lg">
+                  <div className="absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 rounded-md bg-hud-danger-fill px-4 py-1 text-center text-xs text-white shadow-lg">
                     No recordings
                   </div>
                 )}

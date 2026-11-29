@@ -35,6 +35,10 @@ import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import TooltipButton from "@/views/button/TooltipButton";
 
+// HUD PTZ bar (B21): one framed bar, each button fills action blue while held
+const PTZ_BUTTON =
+  "size-10 p-0 text-primary active:text-hud-action-text active:[--hf-fill:var(--color-action)] active:[--hf-line:var(--color-action)]";
+
 export default function PtzControlPanel({
   className,
   camera,
@@ -130,15 +134,22 @@ export default function PtzControlPanel({
 
   return (
     <div
+      role="toolbar"
+      aria-label={t("hud.ptzControls", { ns: "common" })}
       className={cn(
-        "absolute inset-x-2 bottom-[10%] flex select-none flex-wrap items-center justify-center gap-1 md:left-[50%] md:-translate-x-[50%] md:flex-nowrap",
+        "hf hud-ptz absolute inset-x-2 bottom-[10%] flex select-none flex-wrap items-center justify-center empty:hidden md:left-[50%] md:right-auto md:-translate-x-[50%] md:flex-nowrap",
         className ?? "",
         isMobile && "landscape:ml-12",
       )}
     >
       {ptz?.features?.includes("pt") && (
-        <>
+        <div className="hud-ptz__group">
+          <span className="hud-ptz__label" aria-hidden="true">
+            {t("hud.panTilt", { ns: "common" })}
+          </span>
           <TooltipButton
+            variant="ghost"
+            className={PTZ_BUTTON}
             label={t("ptz.move.left.label")}
             onMouseDown={(e) => {
               e.preventDefault();
@@ -154,6 +165,8 @@ export default function PtzControlPanel({
             <FaAngleLeft />
           </TooltipButton>
           <TooltipButton
+            variant="ghost"
+            className={PTZ_BUTTON}
             label={t("ptz.move.up.label")}
             onMouseDown={(e) => {
               e.preventDefault();
@@ -169,6 +182,8 @@ export default function PtzControlPanel({
             <FaAngleUp />
           </TooltipButton>
           <TooltipButton
+            variant="ghost"
+            className={PTZ_BUTTON}
             label={t("ptz.move.down.label")}
             onMouseDown={(e) => {
               e.preventDefault();
@@ -184,6 +199,8 @@ export default function PtzControlPanel({
             <FaAngleDown />
           </TooltipButton>
           <TooltipButton
+            variant="ghost"
+            className={PTZ_BUTTON}
             label={t("ptz.move.right.label")}
             onMouseDown={(e) => {
               e.preventDefault();
@@ -198,11 +215,19 @@ export default function PtzControlPanel({
           >
             <FaAngleRight />
           </TooltipButton>
-        </>
+        </div>
       )}
       {ptz?.features?.includes("zoom") && (
-        <>
+        <div className="hud-ptz__group">
+          {ptz?.features?.includes("pt") && (
+            <span className="hud-ptz__sep" aria-hidden="true" />
+          )}
+          <span className="hud-ptz__label" aria-hidden="true">
+            {t("hud.zoom", { ns: "common" })}
+          </span>
           <TooltipButton
+            variant="ghost"
+            className={PTZ_BUTTON}
             label={t("ptz.zoom.in.label")}
             onMouseDown={(e) => {
               e.preventDefault();
@@ -218,6 +243,8 @@ export default function PtzControlPanel({
             <MdZoomIn />
           </TooltipButton>
           <TooltipButton
+            variant="ghost"
+            className={PTZ_BUTTON}
             label={t("ptz.zoom.out.label")}
             onMouseDown={(e) => {
               e.preventDefault();
@@ -232,11 +259,17 @@ export default function PtzControlPanel({
           >
             <MdZoomOut />
           </TooltipButton>
-        </>
+        </div>
       )}
       {ptz?.features?.includes("focus") && (
-        <>
+        <div className="hud-ptz__group">
+          <span className="hud-ptz__sep" aria-hidden="true" />
+          <span className="hud-ptz__label" aria-hidden="true">
+            {t("hud.focus", { ns: "common" })}
+          </span>
           <TooltipButton
+            variant="ghost"
+            className={PTZ_BUTTON}
             label={t("ptz.focus.in.label")}
             onMouseDown={(e) => {
               e.preventDefault();
@@ -252,6 +285,8 @@ export default function PtzControlPanel({
             <MdCenterFocusStrong />
           </TooltipButton>
           <TooltipButton
+            variant="ghost"
+            className={PTZ_BUTTON}
             label={t("ptz.focus.out.label")}
             onMouseDown={(e) => {
               e.preventDefault();
@@ -266,14 +301,25 @@ export default function PtzControlPanel({
           >
             <MdCenterFocusWeak />
           </TooltipButton>
-        </>
+        </div>
       )}
 
+      {(ptz?.features?.includes("pt-r-fov") ||
+        (ptz?.presets?.length ?? 0) > 0) && (
+        <span className="hud-ptz__sep" aria-hidden="true" />
+      )}
       {ptz?.features?.includes("pt-r-fov") && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              className={`${clickOverlay ? "text-selected" : "text-primary"}`}
+              variant="ghost"
+              className={cn(
+                "size-10 p-0",
+                clickOverlay
+                  ? "text-hud-action-text [--hf-fill:var(--color-action)]"
+                  : "text-primary",
+              )}
+              aria-pressed={clickOverlay}
               aria-label={t("ptz.move.clickMove.label")}
               onClick={() => setClickOverlay(!clickOverlay)}
             >
@@ -296,7 +342,11 @@ export default function PtzControlPanel({
           <Tooltip>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
-                <Button aria-label={t("ptz.presets")}>
+                <Button
+                  variant="ghost"
+                  className="size-10 p-0 text-primary"
+                  aria-label={t("ptz.presets")}
+                >
                   <BsThreeDotsVertical />
                 </Button>
               </DropdownMenuTrigger>

@@ -61,7 +61,7 @@ export function CaseCard({
   return (
     <div
       className={cn(
-        "relative flex aspect-video size-full cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-secondary md:rounded-2xl",
+        "relative flex aspect-video size-full cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-hud-ink md:rounded-2xl",
         className,
       )}
       onClick={() => onSelect()}
@@ -74,7 +74,7 @@ export function CaseCard({
         />
       )}
       {!firstExport && (
-        <div className="absolute inset-0 bg-gradient-to-br from-secondary via-secondary/80 to-muted" />
+        <div className="absolute inset-0 bg-gradient-to-br from-hud-ink via-hud-ink/90 to-hud-border-strong/40" />
       )}
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-16 bg-gradient-to-t from-black/60 to-transparent" />
       <div className="absolute right-1 top-1 z-40 flex items-center gap-2 rounded-lg bg-black/50 px-2 py-1 text-xs text-white">
@@ -275,7 +275,7 @@ export function ExportCard({
               <DialogFooter>
                 <Button
                   aria-label={t("editExport.saveExport")}
-                  variant="select"
+                  variant="secondary"
                   disabled={(editName?.update?.length ?? 0) == 0}
                   onClick={() => submitRename()}
                 >
@@ -314,7 +314,7 @@ export function ExportCard({
                 onLoad={() => setLoading(false)}
               />
             ) : (
-              <div className="absolute inset-0 rounded-lg bg-secondary md:rounded-2xl" />
+              <div className="absolute inset-0 rounded-lg bg-hud-ink md:rounded-2xl" />
             )}
           </>
         )}
@@ -440,6 +440,10 @@ export function ExportCard({
               : "outline-transparent duration-500",
           )}
         />
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-16 bg-gradient-to-t from-hud-video/85 to-transparent"
+          aria-hidden="true"
+        />
         <div className="absolute bottom-2 left-3 right-12 z-30 text-white">
           <div className="truncate smart-capitalize">
             {exportedRecording.name.replaceAll("_", " ")}
@@ -517,7 +521,7 @@ export function ActiveExportJobCard({
         ) : hasDeterminateProgress ? (
           <Progress value={percent} className="h-2 w-full" />
         ) : (
-          <div className="relative h-2 w-full overflow-hidden rounded-full bg-secondary">
+          <div className="relative h-2 w-full overflow-hidden bg-border">
             <div className="absolute inset-y-0 left-0 w-1/2 animate-pulse bg-primary" />
           </div>
         )}

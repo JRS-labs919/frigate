@@ -79,9 +79,9 @@ function DefaultAppView() {
           "absolute right-0 top-0 overflow-hidden",
           isMobile
             ? isPWA
-              ? "bottom-[calc(3rem+env(safe-area-inset-bottom))] left-0 pt-[env(safe-area-inset-top)] md:bottom-[calc(4rem+env(safe-area-inset-bottom))] landscape:pl-[env(safe-area-inset-left)] landscape:pr-[env(safe-area-inset-right)]"
-              : "bottom-12 left-0 md:bottom-16"
-            : "bottom-8 left-[52px]",
+              ? "bottom-[calc(60px+env(safe-area-inset-bottom))] left-0 pt-[env(safe-area-inset-top)] landscape:pl-[env(safe-area-inset-left)] landscape:pr-[env(safe-area-inset-right)]"
+              : "bottom-[60px] left-0"
+            : "bottom-8 left-[72px]",
         )}
       >
         <Suspense

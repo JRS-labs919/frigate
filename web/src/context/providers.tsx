@@ -16,7 +16,11 @@ function providers({ children }: TProvidersProps) {
   return (
     <AuthProvider>
       <ApiProvider>
-        <ThemeProvider defaultTheme="system" storageKey="frigate-ui-theme">
+        <ThemeProvider
+          defaultTheme="dark"
+          storageKey="frigate-ui-theme-v2"
+          legacyStorageKey="frigate-ui-theme"
+        >
           <LanguageProvider>
             <TooltipProvider>
               <IconContext.Provider value={{ size: "20" }}>

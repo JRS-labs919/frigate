@@ -1461,7 +1461,7 @@ export default function MotionSearchView({
               </Drawer>
             )}
             <Button
-              variant="select"
+              variant="secondary"
               size="sm"
               aria-label={t("newSearch")}
               onClick={handleNewSearch}

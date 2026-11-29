@@ -121,7 +121,7 @@ export function DebugReplayContent({
           {t("button.cancel", { ns: "common" })}
         </Button>
         <Button
-          variant="select"
+          variant="secondary"
           disabled={isStarting}
           onClick={() => {
             if (selectedOption === "timeline") {
@@ -355,7 +355,7 @@ export function SaveDebugReplayOverlay({
         <Button
           className="flex items-center gap-1"
           aria-label={t("dialog.startButton")}
-          variant="select"
+          variant="secondary"
           size="sm"
           disabled={isStarting}
           onClick={onSave}

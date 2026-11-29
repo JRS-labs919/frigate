@@ -711,7 +711,7 @@ export default function ClassificationModelEditDialog({
                 </Button>
                 <Button
                   type="submit"
-                  variant="select"
+                  variant="secondary"
                   className="flex items-center justify-center gap-2 sm:flex-1"
                   disabled={!form.formState.isValid || isSaving}
                 >

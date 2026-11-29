@@ -1,4 +1,5 @@
 import { useTheme } from "@/context/theme-provider";
+import { useHudColors } from "@/hooks/use-hud-colors";
 import { useDateLocale } from "@/hooks/use-date-locale";
 import { FrigateConfig } from "@/types/frigateConfig";
 import { formatUnixTimestampToDateTime } from "@/utils/dateUtil";
@@ -9,8 +10,6 @@ import { useTranslation } from "react-i18next";
 import { MdCircle } from "react-icons/md";
 import useSWR from "swr";
 import { useTimeFormat } from "@/hooks/use-date-utils";
-
-const GRAPH_COLORS = ["#5C7CFA", "#ED5CFA", "#FAD75C"];
 
 type CameraLineGraphProps = {
   graphId: string;
@@ -46,6 +45,7 @@ export function CameraLineGraph({
   }, [data, dataLabels]);
 
   const { theme, systemTheme } = useTheme();
+  const hud = useHudColors();
 
   const locale = useDateLocale();
 
@@ -91,7 +91,7 @@ export function CameraLineGraph({
           enabled: false,
         },
       },
-      colors: GRAPH_COLORS,
+      colors: [hud.action, hud.accent, hud.success],
       grid: {
         show: false,
       },
@@ -117,7 +117,7 @@ export function CameraLineGraph({
           rotate: 0,
           formatter: formatTime,
           style: {
-            colors: "#6B6B6B",
+            colors: hud.muted,
           },
         },
         axisBorder: {
@@ -132,13 +132,13 @@ export function CameraLineGraph({
         labels: {
           formatter: (val: number) => Math.ceil(val).toString(),
           style: {
-            colors: "#6B6B6B",
+            colors: hud.muted,
           },
         },
         min: 0,
       },
     } as ApexCharts.ApexOptions;
-  }, [graphId, systemTheme, theme, formatTime]);
+  }, [graphId, systemTheme, theme, formatTime, hud]);
 
   useEffect(() => {
     ApexCharts.exec(graphId, "updateOptions", options, true, true);
@@ -162,7 +162,9 @@ export function CameraLineGraph({
             <div key={label} className="flex items-center gap-1">
               <MdCircle
                 className="size-2"
-                style={{ color: GRAPH_COLORS[labelIdx] }}
+                style={{
+                  color: [hud.action, hud.accent, hud.success][labelIdx],
+                }}
               />
               <div className="text-xs text-secondary-foreground">
                 {t("cameras.label." + label)}
@@ -201,6 +203,7 @@ export function EventsPerSecondsLineGraph({
   });
 
   const { theme, systemTheme } = useTheme();
+  const hud = useHudColors();
 
   const lastValue = useMemo<number>(
     // @ts-expect-error y is valid
@@ -253,7 +256,7 @@ export function EventsPerSecondsLineGraph({
           enabled: false,
         },
       },
-      colors: GRAPH_COLORS,
+      colors: [hud.action, hud.accent, hud.success],
       grid: {
         show: false,
       },
@@ -279,7 +282,7 @@ export function EventsPerSecondsLineGraph({
           rotate: 0,
           formatter: formatTime,
           style: {
-            colors: "#6B6B6B",
+            colors: hud.muted,
           },
         },
         axisBorder: {
@@ -294,13 +297,13 @@ export function EventsPerSecondsLineGraph({
         labels: {
           formatter: (val: number) => Math.ceil(val).toString(),
           style: {
-            colors: "#6B6B6B",
+            colors: hud.muted,
           },
         },
         min: 0,
       },
     } as ApexCharts.ApexOptions;
-  }, [graphId, systemTheme, theme, formatTime]);
+  }, [graphId, systemTheme, theme, formatTime, hud]);
 
   useEffect(() => {
     ApexCharts.exec(graphId, "updateOptions", options, true, true);

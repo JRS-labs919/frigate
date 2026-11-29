@@ -1,4 +1,5 @@
 import { useTheme } from "@/context/theme-provider";
+import { useHudColors } from "@/hooks/use-hud-colors";
 import { useDateLocale } from "@/hooks/use-date-locale";
 import { FrigateConfig } from "@/types/frigateConfig";
 import { Threshold } from "@/types/graph";
@@ -50,6 +51,7 @@ export function ThresholdBarGraph({
   }, [data, threshold, unit]);
 
   const { theme, systemTheme } = useTheme();
+  const hud = useHudColors();
 
   const locale = useDateLocale();
   const { t } = useTranslation(["common"]);
@@ -105,11 +107,11 @@ export function ThresholdBarGraph({
       colors: [
         ({ value }: { value: number }) => {
           if (value >= threshold.error) {
-            return "#FA5252";
+            return hud.danger;
           } else if (value >= threshold.warning) {
-            return "#FF9966";
+            return hud.warning;
           } else {
-            return "#217930";
+            return hud.action;
           }
         },
       ],
@@ -150,7 +152,7 @@ export function ThresholdBarGraph({
           rotate: 0,
           formatter: formatTime,
           style: {
-            colors: "#6B6B6B",
+            colors: hud.muted,
           },
         },
         axisBorder: {
@@ -165,14 +167,14 @@ export function ThresholdBarGraph({
         labels: {
           formatter: (val: number) => Math.ceil(val).toString(),
           style: {
-            colors: "#6B6B6B",
+            colors: hud.muted,
           },
         },
         min: 0,
         max: yMax,
       },
     } as ApexCharts.ApexOptions;
-  }, [graphId, threshold, unit, yMax, systemTheme, theme, formatTime]);
+  }, [graphId, threshold, unit, yMax, systemTheme, theme, formatTime, hud]);
 
   useEffect(() => {
     ApexCharts.exec(graphId, "updateOptions", options, true, true);

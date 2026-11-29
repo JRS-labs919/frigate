@@ -1,4 +1,5 @@
 import AddFaceIcon from "@/components/icons/AddFaceIcon";
+import { HudEmptyIcon } from "@/components/hud/HudDecor";
 import ActivityIndicator from "@/components/indicators/activity-indicator";
 import { EmptyCard } from "@/components/card/EmptyCard";
 import CreateFaceWizardDialog from "@/components/overlay/detail/FaceCreateWizardDialog";
@@ -461,9 +462,11 @@ export default function FaceLibrary() {
         )}
       </div>
       {pageToggle && faceImages?.length === 0 && pageToggle !== "train" ? (
-        <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center text-center">
-          <LuFolderCheck className="size-16" />
-          {t("nofaces")}
+        <div className="absolute left-1/2 top-1/2 isolate flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-3 text-center">
+          <HudEmptyIcon>
+            <LuFolderCheck className="size-10" />
+          </HudEmptyIcon>
+          <div className="hud-empty__title">{t("nofaces")}</div>
         </div>
       ) : (
         pageToggle &&
@@ -829,9 +832,11 @@ function TrainingGrid({
     }
 
     return (
-      <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center text-center">
-        <LuFolderCheck className="size-16" />
-        {t("train.empty")}
+      <div className="absolute left-1/2 top-1/2 isolate flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-3 text-center">
+        <HudEmptyIcon>
+          <LuFolderCheck className="size-10" />
+        </HudEmptyIcon>
+        <div className="hud-empty__title">{t("train.empty")}</div>
       </div>
     );
   }
@@ -1105,9 +1110,11 @@ function FaceGrid({
 
   if (sortedFaces.length === 0) {
     return (
-      <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center text-center">
-        <LuFolderCheck className="size-16" />
-        {t("nofaces")}
+      <div className="absolute left-1/2 top-1/2 isolate flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-3 text-center">
+        <HudEmptyIcon>
+          <LuFolderCheck className="size-10" />
+        </HudEmptyIcon>
+        <div className="hud-empty__title">{t("nofaces")}</div>
       </div>
     );
   }

@@ -1,4 +1,4 @@
-import Heading from "@/components/ui/heading";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import { FrigateConfig, SearchModelSize } from "@/types/frigateConfig";
 import useSWR from "swr";
 import axios from "axios";
@@ -245,13 +245,17 @@ export default function EnrichmentsSettingsView({
     <div className="flex size-full flex-col md:flex-row">
       <Toaster position="top-center" closeButton={true} />
       <div className="scrollbar-container order-last mb-2 mt-2 flex h-full w-full flex-col overflow-y-auto pb-2 md:order-none">
-        <Heading as="h4" className="mb-2">
-          {t("enrichments.title")}
-        </Heading>
+        <HudSectionHeader
+          as="h4"
+          className="mb-2"
+          label={t("enrichments.title")}
+        />
         <Separator className="my-2 flex bg-secondary" />
-        <Heading as="h4" className="my-2">
-          {t("enrichments.semanticSearch.title")}
-        </Heading>
+        <HudSectionHeader
+          as="h4"
+          className="my-2"
+          label={t("enrichments.semanticSearch.title")}
+        />
         <div className="max-w-6xl">
           <div className="mb-5 mt-2 flex max-w-5xl flex-col gap-2 text-sm text-primary-variant">
             <p>{t("enrichments.semanticSearch.desc")}</p>
@@ -382,7 +386,7 @@ export default function EnrichmentsSettingsView({
               </AlertDialogCancel>
               <AlertDialogAction
                 onClick={onReindex}
-                className={buttonVariants({ variant: "select" })}
+                className={buttonVariants({ variant: "secondary" })}
               >
                 {t("enrichments.semanticSearch.reindexNow.confirmButton")}
               </AlertDialogAction>
@@ -393,9 +397,11 @@ export default function EnrichmentsSettingsView({
         <div className="my-2 space-y-6">
           <Separator className="my-2 flex bg-secondary" />
 
-          <Heading as="h4" className="my-2">
-            {t("enrichments.faceRecognition.title")}
-          </Heading>
+          <HudSectionHeader
+            as="h4"
+            className="my-2"
+            label={t("enrichments.faceRecognition.title")}
+          />
           <div className="max-w-6xl">
             <div className="mb-5 mt-2 flex max-w-5xl flex-col gap-2 text-sm text-primary-variant">
               <p>{t("enrichments.faceRecognition.desc")}</p>
@@ -492,9 +498,11 @@ export default function EnrichmentsSettingsView({
 
           <Separator className="my-2 flex bg-secondary" />
 
-          <Heading as="h4" className="my-2">
-            {t("enrichments.licensePlateRecognition.title")}
-          </Heading>
+          <HudSectionHeader
+            as="h4"
+            className="my-2"
+            label={t("enrichments.licensePlateRecognition.title")}
+          />
           <div className="max-w-6xl">
             <div className="mb-5 mt-2 flex max-w-5xl flex-col gap-2 text-sm text-primary-variant">
               <p>{t("enrichments.licensePlateRecognition.desc")}</p>
@@ -538,9 +546,11 @@ export default function EnrichmentsSettingsView({
 
           <Separator className="my-2 flex bg-secondary" />
 
-          <Heading as="h4" className="my-2">
-            {t("enrichments.birdClassification.title")}
-          </Heading>
+          <HudSectionHeader
+            as="h4"
+            className="my-2"
+            label={t("enrichments.birdClassification.title")}
+          />
           <div className="max-w-6xl">
             <div className="mb-5 mt-2 flex max-w-5xl flex-col gap-2 text-sm text-primary-variant">
               <p>{t("enrichments.birdClassification.desc")}</p>
@@ -591,7 +601,7 @@ export default function EnrichmentsSettingsView({
               {t("button.reset", { ns: "common" })}
             </Button>
             <Button
-              variant="select"
+              variant="secondary"
               disabled={!changedValue || isLoading}
               className="flex flex-1"
               aria-label="Save"

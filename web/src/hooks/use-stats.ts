@@ -75,7 +75,7 @@ export default function useStats(stats: FrigateStats | undefined) {
             detect: capitalizeFirstLetter(key),
             speed: det["inference_speed"],
           }),
-          color: "text-orange-400",
+          color: "text-hud-warning",
           relevantLink: "/system#general",
         });
       }

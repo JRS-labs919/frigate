@@ -50,9 +50,10 @@ const PaginationLink = ({
     aria-current={isActive ? "page" : undefined}
     className={cn(
       buttonVariants({
-        variant: isActive ? "outline" : "ghost",
+        variant: isActive ? "secondary" : "ghost",
         size,
       }),
+      "font-mono tabular-nums [--hf-cut:var(--chamfer-xs)]",
       className,
     )}
     {...props}

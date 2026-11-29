@@ -161,7 +161,7 @@ export function AnimatedEventCard({
             <TooltipTrigger asChild>
               <Button
                 className={cn(
-                  "absolute left-2 top-1 z-40 bg-gray-500 bg-gradient-to-br from-gray-400 to-gray-500 transition-opacity",
+                  "absolute left-2 top-1 z-40 rounded-none bg-hud-ink text-hud-ink-text transition-opacity",
                   threatLevel === ThreatLevel.SECURITY_CONCERN &&
                     "pointer-events-auto opacity-100",
                   threatLevel === ThreatLevel.NEEDS_REVIEW &&

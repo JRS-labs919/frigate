@@ -11,6 +11,7 @@ import {
 } from "react-hook-form";
 
 import { cn } from "@/lib/utils";
+import { LuCircleAlert } from "react-icons/lu";
 import { Label } from "@/components/ui/label";
 
 const Form = FormProvider;
@@ -156,9 +157,16 @@ const FormMessage = React.forwardRef<
     <p
       ref={ref}
       id={formMessageId}
-      className={cn("text-sm font-medium text-destructive", className)}
+      className={cn(
+        "flex items-center gap-1.5 text-sm font-medium text-destructive",
+        className,
+      )}
       {...props}
     >
+      {/* HUD inline error: icon plus text, never color alone */}
+      {error && (
+        <LuCircleAlert className="size-4 shrink-0" aria-hidden="true" />
+      )}
       {body}
     </p>
   );

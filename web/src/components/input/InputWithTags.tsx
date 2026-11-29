@@ -838,7 +838,7 @@ export default function InputWithTags({
             <CommandGroup heading={t("filter.header.activeFilters")}>
               <div className="my-2 flex flex-wrap gap-2 px-2">
                 {isSimilaritySearch && (
-                  <span className="inline-flex items-center whitespace-nowrap rounded-full bg-blue-100 px-2 py-0.5 text-sm text-blue-800">
+                  <span className="inline-flex items-center whitespace-nowrap rounded-sm border border-hud-link px-2 py-0.5 text-sm text-hud-link">
                     {t("similaritySearch.title")}
                     <button
                       onClick={handleClearSimilarity}
@@ -857,7 +857,7 @@ export default function InputWithTags({
                         .map((value, index) => (
                           <span
                             key={`${filterType}-${index}`}
-                            className="inline-flex items-center whitespace-nowrap rounded-full bg-green-100 px-2 py-0.5 text-sm text-green-800 smart-capitalize"
+                            className="inline-flex items-center whitespace-nowrap rounded-sm border border-success px-2 py-0.5 text-sm text-success smart-capitalize"
                           >
                             {t("filter.label." + filterType)}:{" "}
                             {filterType === "labels" ? (
@@ -883,7 +883,7 @@ export default function InputWithTags({
                     : !(filterType == "event_id" && isSimilaritySearch) && (
                         <span
                           key={filterType}
-                          className="inline-flex items-center whitespace-nowrap rounded-full bg-green-100 px-2 py-0.5 text-sm text-green-800 smart-capitalize"
+                          className="inline-flex items-center whitespace-nowrap rounded-sm border border-success px-2 py-0.5 text-sm text-success smart-capitalize"
                         >
                           {filterType === "event_id"
                             ? t("trackedObjectId")

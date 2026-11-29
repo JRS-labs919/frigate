@@ -8,20 +8,14 @@ import { isDesktop } from "react-device-detect";
 import { cn } from "@/lib/utils";
 import ActivityIndicator from "../indicators/activity-indicator";
 
+// HUD icon toggles (B20): chamfered 40 px buttons, on = action fill plus a
+// tick under the icon, off = outlined; the overlay variant keeps a dark
+// backing so it reads on video. The titles are state-dependent action labels
+// ("Disable detect"), so the state is not doubled with aria-pressed; it is
+// shown by fill plus tick and exposed as data-active for tests.
 const variants = {
-  primary: {
-    active: "font-bold text-white bg-selected rounded-lg",
-    inactive: "text-secondary-foreground bg-secondary rounded-lg",
-    disabled:
-      "text-secondary-foreground bg-secondary rounded-lg cursor-not-allowed opacity-50",
-  },
-  overlay: {
-    active: "font-bold text-white bg-selected rounded-full",
-    inactive:
-      "text-primary rounded-full bg-gradient-to-br from-gray-400 to-gray-500 bg-gray-500",
-    disabled:
-      "bg-gradient-to-br from-gray-400 to-gray-500 bg-gray-500 rounded-full cursor-not-allowed opacity-50",
-  },
+  primary: "",
+  overlay: "hud-itog--overlay",
 };
 
 type CameraFeatureToggleProps = {
@@ -45,38 +39,40 @@ export default function CameraFeatureToggle({
   disabled = false,
   loading = false,
 }: CameraFeatureToggleProps) {
+  const pressed = !disabled && isActive;
+
   const content = (
-    <div
+    <button
+      type="button"
+      data-feature-toggle=""
+      data-active={pressed ? "true" : "false"}
+      aria-label={title}
+      disabled={disabled}
       onClick={disabled ? undefined : onClick}
       className={cn(
-        "flex flex-col items-center justify-center",
-        disabled
-          ? variants[variant].disabled
-          : variants[variant][isActive ? "active" : "inactive"],
+        "hf hf--2 hud-itog flex size-10 flex-col items-center justify-center",
+        variants[variant],
+        pressed && "is-on",
+        disabled && "is-disabled",
+        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-hud-focus",
         className,
       )}
     >
       {loading ? (
-        <ActivityIndicator className="size-5 md:m-[6px]" />
+        <ActivityIndicator className="size-5" />
       ) : (
-        <Icon
-          className={cn(
-            "size-5 md:m-[6px]",
-            disabled
-              ? "text-gray-400"
-              : isActive
-                ? "text-white"
-                : "text-secondary-foreground",
-          )}
-        />
+        <Icon className="size-5" aria-hidden="true" />
       )}
-    </div>
+      <span className="hud-itog__tick" aria-hidden="true" />
+    </button>
   );
 
   if (isDesktop) {
     return (
       <Tooltip>
-        <TooltipTrigger disabled={disabled}>{content}</TooltipTrigger>
+        <TooltipTrigger asChild>
+          {disabled ? <span className="inline-flex">{content}</span> : content}
+        </TooltipTrigger>
         <TooltipContent side="bottom">
           <p>{title}</p>
         </TooltipContent>

@@ -891,7 +891,7 @@ export default function DetectorsAndModelSettingsView({
             )}
             <Button
               onClick={onSave}
-              variant="select"
+              variant="secondary"
               disabled={saveDisabled}
               className="flex min-w-36 flex-1 gap-2"
             >

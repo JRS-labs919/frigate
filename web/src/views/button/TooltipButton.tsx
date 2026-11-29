@@ -1,4 +1,4 @@
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonProps } from "@/components/ui/button";
 import {
   Tooltip,
   TooltipContent,
@@ -15,6 +15,7 @@ type TooltipButtonProps = {
   onTouchEnd?: (e: React.TouchEvent) => void;
   children: ReactNode;
   className?: string;
+  variant?: ButtonProps["variant"];
 };
 
 export default function TooltipButton({
@@ -26,6 +27,7 @@ export default function TooltipButton({
   onTouchEnd,
   children,
   className,
+  variant,
   ...props
 }: TooltipButtonProps) {
   return (
@@ -39,6 +41,7 @@ export default function TooltipButton({
           onTouchStart={onTouchStart}
           onTouchEnd={onTouchEnd}
           className={className}
+          variant={variant}
           {...props}
         >
           {children}

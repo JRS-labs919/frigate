@@ -224,7 +224,7 @@ export default function LiveDashboardView({
   }, []);
 
   const [globalAutoLive] = useUserPersistence("autoLiveView", true);
-  const [displayCameraNames] = useUserPersistence("displayCameraNames", false);
+  const [displayCameraNames] = useUserPersistence("displayCameraNames", true);
 
   const { allGroupsStreamingSettings, setAllGroupsStreamingSettings } =
     useStreamingSettings();
@@ -410,11 +410,8 @@ export default function LiveDashboardView({
           {(!cameraGroup || cameraGroup == "default" || isMobileOnly) && (
             <div className="flex items-center gap-1">
               <Button
-                className={
-                  mobileLayout == "grid"
-                    ? "bg-blue-900 bg-opacity-60 focus:bg-blue-900 focus:bg-opacity-60"
-                    : "bg-secondary"
-                }
+                variant={mobileLayout == "grid" ? "select" : "default"}
+                aria-pressed={mobileLayout == "grid"}
                 aria-label="Use mobile grid layout"
                 size="sm"
                 onClick={() => setMobileLayout("grid")}
@@ -424,11 +421,8 @@ export default function LiveDashboardView({
                 </div>
               </Button>
               <Button
-                className={
-                  mobileLayout == "list"
-                    ? "bg-blue-900 bg-opacity-60 focus:bg-blue-900 focus:bg-opacity-60"
-                    : "bg-secondary"
-                }
+                variant={mobileLayout == "list" ? "select" : "default"}
+                aria-pressed={mobileLayout == "list"}
                 aria-label="Use mobile list layout"
                 size="sm"
                 onClick={() => setMobileLayout("list")}
@@ -442,11 +436,8 @@ export default function LiveDashboardView({
           {cameraGroup && cameraGroup !== "default" && isTablet && (
             <div className="flex items-center gap-1">
               <Button
-                className={cn(
-                  isEditMode
-                    ? "bg-selected text-primary"
-                    : "bg-secondary text-secondary-foreground",
-                )}
+                variant={isEditMode ? "select" : "default"}
+                aria-pressed={isEditMode}
                 aria-label="Enter layout editing mode"
                 size="sm"
                 onClick={() =>
@@ -597,7 +588,7 @@ export default function LiveDashboardView({
                       <LivePlayer
                         cameraRef={cameraRef}
                         key={camera.name}
-                        className={`${grow} rounded-lg bg-black md:rounded-2xl`}
+                        className={grow}
                         windowVisible={
                           windowVisible && visibleCameras.includes(camera.name)
                         }
@@ -638,16 +629,23 @@ export default function LiveDashboardView({
                 >
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <div
-                        className="cursor-pointer rounded-lg bg-secondary text-secondary-foreground opacity-60 transition-all duration-300 hover:bg-muted hover:opacity-100"
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        className="[--hf-fill:hsl(var(--background)/0.7)]"
+                        aria-label={
+                          fullscreen
+                            ? t("button.exitFullscreen", { ns: "common" })
+                            : t("button.fullscreen", { ns: "common" })
+                        }
                         onClick={toggleFullscreen}
                       >
                         {fullscreen ? (
-                          <FaCompress className="size-5 md:m-[6px]" />
+                          <FaCompress className="size-5" />
                         ) : (
-                          <FaExpand className="size-5 md:m-[6px]" />
+                          <FaExpand className="size-5" />
                         )}
-                      </div>
+                      </Button>
                     </TooltipTrigger>
                     <TooltipContent>
                       {fullscreen

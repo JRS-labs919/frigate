@@ -453,7 +453,7 @@ export function DateRangePicker({
       </div>
       <div className="mx-auto flex w-64 items-center justify-evenly gap-2 py-2">
         <Button
-          variant="select"
+          variant="secondary"
           aria-label={t("button.apply", { ns: "common" })}
           onClick={() => {
             setIsOpen(false);

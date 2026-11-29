@@ -130,7 +130,7 @@ export function MessageBubble({
             {t("button.cancel", { ns: "common" })}
           </Button>
           <Button
-            variant="select"
+            variant="secondary"
             size="icon"
             className="size-9 rounded-full"
             disabled={!draftContent.trim()}

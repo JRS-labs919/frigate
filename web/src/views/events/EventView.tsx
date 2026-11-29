@@ -47,7 +47,6 @@ import {
 } from "react";
 import { isDesktop, isMobile, isMobileOnly } from "react-device-detect";
 import { LuFolderCheck, LuFolderX } from "react-icons/lu";
-import { MdCircle } from "react-icons/md";
 import { FiMoreVertical } from "react-icons/fi";
 import { IoMdArrowRoundBack } from "react-icons/io";
 import useSWR from "swr";
@@ -371,7 +370,7 @@ export default function EventView({
             <Logo className="absolute inset-x-1/2 h-8 -translate-x-1/2" />
           )}
           <ToggleGroup
-            className="*:rounded-md *:px-3 *:py-4"
+            className="hf hud-seg gap-0.5 p-0.5 *:px-3 *:py-4"
             type="single"
             size="sm"
             value={severityToggle}
@@ -388,10 +387,15 @@ export default function EventView({
             >
               <div
                 className={cn(
-                  "flex size-6 items-center justify-center rounded text-severity_alert sm:hidden",
+                  "flex h-6 items-center justify-center gap-1 font-mono text-sm text-foreground sm:hidden",
                   severityToggle == "alert" ? "font-semibold" : "font-medium",
                 )}
               >
+                {/* mobile: shape marker plus letter plus count (H15, A04) */}
+                <span className="hud-mk hud-mk--alert" aria-hidden="true" />
+                <span aria-hidden="true">
+                  {t("hud.severityLetterAlert", { ns: "common" })}
+                </span>
                 {reviewCounts.alert > -1 ? (
                   reviewCounts.alert
                 ) : (
@@ -399,7 +403,10 @@ export default function EventView({
                 )}
               </div>
               <div className="hidden items-center sm:flex">
-                <MdCircle className="size-2 text-severity_alert md:mr-[10px]" />
+                <span
+                  className="hud-mk hud-mk--alert md:mr-[10px]"
+                  aria-hidden="true"
+                />
                 <div className="hidden md:flex md:flex-row md:items-center">
                   {t("alerts")}
                   {reviewCounts.alert > -1 ? (
@@ -419,12 +426,17 @@ export default function EventView({
             >
               <div
                 className={cn(
-                  "flex size-6 items-center justify-center rounded text-severity_detection sm:hidden",
+                  "flex h-6 items-center justify-center gap-1 font-mono text-sm text-foreground sm:hidden",
                   severityToggle == "detection"
                     ? "font-semibold"
                     : "font-medium",
                 )}
               >
+                {/* mobile: shape marker plus letter plus count (H15, A04) */}
+                <span className="hud-mk hud-mk--detection" aria-hidden="true" />
+                <span aria-hidden="true">
+                  {t("hud.severityLetterDetection", { ns: "common" })}
+                </span>
                 {reviewCounts.detection > -1 ? (
                   reviewCounts.detection
                 ) : (
@@ -432,7 +444,10 @@ export default function EventView({
                 )}
               </div>
               <div className="hidden items-center sm:flex">
-                <MdCircle className="size-2 text-severity_detection md:mr-[10px]" />
+                <span
+                  className="hud-mk hud-mk--detection md:mr-[10px]"
+                  aria-hidden="true"
+                />
                 <div className="hidden md:flex md:flex-row md:items-center">
                   {t("detections")}
                   {reviewCounts.detection > -1 ? (
@@ -452,9 +467,18 @@ export default function EventView({
               value="significant_motion"
               aria-label={t("motion.label")}
             >
-              <GiSoundWaves className="size-6 rotate-90 text-severity_significant_motion sm:hidden" />
+              <div className="flex h-6 items-center gap-1 font-mono text-sm text-foreground sm:hidden">
+                <span className="hud-mk hud-mk--motion" aria-hidden="true" />
+                <span aria-hidden="true">
+                  {t("hud.severityLetterMotion", { ns: "common" })}
+                </span>
+                <GiSoundWaves className="size-5 rotate-90 text-severity_significant_motion" />
+              </div>
               <div className="hidden items-center sm:flex">
-                <MdCircle className="size-2 text-severity_significant_motion md:mr-[10px]" />
+                <span
+                  className="hud-mk hud-mk--motion md:mr-[10px]"
+                  aria-hidden="true"
+                />
                 <div className="hidden md:block">{t("motion.label")}</div>
               </div>
             </ToggleGroupItem>
@@ -910,7 +934,7 @@ function DetectionReview({
                 <Button
                   className="text-balance text-white"
                   aria-label={t("markTheseItemsAsReviewed")}
-                  variant="select"
+                  variant="secondary"
                   onClick={() => {
                     setSelectedReviews([]);
                     markItemsAsReviewed(currentItems ?? []);
@@ -1410,7 +1434,7 @@ function MotionReview({
                       {t("motionPreviews.filterClear")}
                     </Button>
                     <Button
-                      variant="select"
+                      variant="secondary"
                       onClick={() => {
                         setMotionFilterCells(new Set(pendingFilterCells));
                         setIsRegionFilterOpen(false);

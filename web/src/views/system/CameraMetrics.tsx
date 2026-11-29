@@ -1,4 +1,5 @@
 import { useFrigateStats } from "@/api/ws";
+import { HudSectionHeader } from "@/components/hud/HudSectionHeader";
 import { CameraLineGraph } from "@/components/graph/LineGraph";
 import CameraInfoDialog from "@/components/overlay/CameraInfoDialog";
 import { ConnectionQualityIndicator } from "@/components/camera/ConnectionQualityIndicator";
@@ -294,9 +295,7 @@ export default function CameraMetrics({
 
   return (
     <div className="scrollbar-container mt-4 flex size-full flex-col gap-3 overflow-y-auto">
-      <div className="text-sm font-medium text-muted-foreground">
-        {t("cameras.overview")}
-      </div>
+      <HudSectionHeader label={t("cameras.overview")} />
       <div className="grid grid-cols-1 md:grid-cols-3">
         {statsHistory.length != 0 ? (
           <div className="rounded-lg bg-background_alt p-2.5 md:rounded-2xl">

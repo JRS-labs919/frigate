@@ -668,7 +668,7 @@ export default function ProfilesView({
                 </Button>
                 <Button
                   type="submit"
-                  variant="select"
+                  variant="secondary"
                   disabled={
                     addingProfile ||
                     !addForm.watch("friendly_name").trim() ||
@@ -755,7 +755,7 @@ export default function ProfilesView({
                 {t("button.cancel", { ns: "common" })}
               </Button>
               <Button
-                variant="select"
+                variant="secondary"
                 onClick={handleRename}
                 disabled={renaming || !renameValue.trim()}
               >

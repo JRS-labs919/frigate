@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { HudEmptyIcon } from "@/components/hud/HudDecor";
 import { Link, useNavigate } from "react-router-dom";
 import { Trans, useTranslation } from "react-i18next";
 import useSWR from "swr";
@@ -239,9 +240,11 @@ export default function Replay() {
   // to the full replay UI and you see a flash of it before stop completes.
   if (!status?.active || replayJob?.status === "cancelled") {
     return (
-      <div className="flex size-full flex-col items-center justify-center gap-4 p-8">
-        <MdReplay className="size-12" />
-        <Heading as="h2" className="text-center">
+      <div className="relative isolate flex size-full flex-col items-center justify-center gap-4 overflow-hidden p-8">
+        <HudEmptyIcon>
+          <MdReplay className="size-10" />
+        </HudEmptyIcon>
+        <Heading as="h2" className="hud-empty__title text-center">
           {t("page.noSession")}
         </Heading>
         <p className="max-w-md text-center text-muted-foreground">

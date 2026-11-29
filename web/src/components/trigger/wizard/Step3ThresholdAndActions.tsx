@@ -190,7 +190,7 @@ export default function Step3ThresholdAndActions({
             onClick={handleSave}
             disabled={isLoading}
             className="sm:flex-1"
-            variant="select"
+            variant="secondary"
           >
             {isLoading && <ActivityIndicator className="mr-2 size-5" />}
             {isLoading

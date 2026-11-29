@@ -1015,7 +1015,7 @@ export default function CloneCameraDialog({
                   {t("button.cancel", { ns: "common" })}
                 </Button>
                 <Button
-                  variant="select"
+                  variant="secondary"
                   type="submit"
                   disabled={isSubmitting || changeCount === 0}
                   className="w-full sm:w-auto"
