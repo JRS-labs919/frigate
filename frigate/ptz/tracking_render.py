@@ -76,6 +76,13 @@ class RenderSettings:
     frame_fill: float = 0.8
     # largest enlargement of the recorded pixels
     max_upscale: float = 2.0
+    # The zoom lens is for people who are far away, and frames them tighter:
+    # the part of the person it holds, and how far it may enlarge the picture
+    far_body_fraction: float = 0.28
+    far_max_upscale: float = 3.0
+    # a person at least this tall in the wide view, as a share of its height,
+    # is near, and is shown from the wide lens
+    near_height: float = 0.3
     # seconds of smoothing of the frame position and of its size
     position_smoothing: float = 0.25
     size_smoothing: float = 0.6
@@ -276,6 +283,7 @@ def plan_framing(
     info: SourceInfo,
     settings: RenderSettings,
     follow_from: float | None = None,
+    far: bool = False,
 ) -> Framing:
     """Work out the crop of every frame of one stream.
 
@@ -315,9 +323,12 @@ def plan_framing(
     still_y = gaussian_smooth(still_y, valid, position_sigma)
     person = gaussian_smooth(person, valid, settings.size_smoothing * fps)
 
-    smallest = min(settings.height / settings.max_upscale, info.height)
+    # the zoom lens shows people who are far away, and closes in on the face
+    body_fraction = settings.far_body_fraction if far else settings.body_fraction
+    max_upscale = settings.far_max_upscale if far else settings.max_upscale
+    smallest = min(settings.height / max_upscale, info.height)
     follow_height = np.clip(
-        person * settings.body_fraction / settings.frame_fill, smallest, info.height
+        person * body_fraction / settings.frame_fill, smallest, info.height
     )
     follow_x = still_x + track.shift[:, 0]
     # the head sits in the upper third of the frame
@@ -985,16 +996,43 @@ def probe_source(ffprobe_path: str, path: str) -> SourceInfo:
     )
 
 
+def person_is_near(
+    times: np.ndarray, wide: SourceInfo, track: Track, settings: RenderSettings
+) -> np.ndarray:
+    """For every output frame, whether the person is near the camera.
+
+    Judged by how tall they are in the widest view. Where they are not seen
+    there, they count as far, so the zoom lens may show them.
+    """
+    heights = (track.boxes[:, 3] - track.boxes[:, 1]) / wide.height
+    filled, valid = fill_gaps(heights, int(round(MAX_GAP_SECONDS * wide.fps)))
+    smooth = gaussian_smooth(filled, valid, settings.size_smoothing * wide.fps)
+    index = np.clip(
+        np.round((times - wide.start) * wide.fps).astype(int), 0, wide.frames - 1
+    )
+    tall = smooth[index]
+    return np.nan_to_num(tall, nan=0.0) >= settings.near_height
+
+
 def choose_sources(
     times: np.ndarray,
     sources: list[SourceInfo],
     framings: list[Framing],
     min_run: int,
+    near: np.ndarray | None = None,
 ) -> np.ndarray:
     """Pick the stream every output frame is cut from.
 
     Streams are listed best first: the first one that shows the person at a
     moment wins. Where none does, the last stream (the widest view) is used.
+
+    Args:
+        times: The time of every output frame.
+        sources: The recorded streams, most detailed first.
+        framings: The crop of every frame of each stream.
+        min_run: Shortest stretch, in frames, shown from one stream.
+        near: For every output frame, whether the person is near the camera.
+            A near person is shown from the widest view, where they fit.
     """
     choice = np.full(len(times), len(sources) - 1)
 
@@ -1004,6 +1042,10 @@ def choose_sources(
         inside = (index >= 0) & (index < info.frames)
         shows = np.zeros(len(times), bool)
         shows[inside] = framing.valid[index[inside]]
+
+        if near is not None and order < len(sources) - 1:
+            shows &= ~near
+
         choice[shows] = order
 
     return enforce_min_run(choice, min_run)
@@ -1038,8 +1080,8 @@ def render(
         came from each stream.
     """
     framings = [
-        plan_framing(track, info, settings, trigger)
-        for track, info in zip(tracks, sources)
+        plan_framing(track, info, settings, trigger, far=order < len(sources) - 1)
+        for order, (track, info) in enumerate(zip(tracks, sources))
     ]
     seen: list[float] = []
 
@@ -1064,7 +1106,15 @@ def render(
         return {"success": False, "reason": "the person was in view too briefly"}
 
     times = begin + np.arange(count) / fps
-    choice = choose_sources(times, sources, framings, int(round(MIN_RUN_SECONDS * fps)))
+    choice = choose_sources(
+        times,
+        sources,
+        framings,
+        int(round(MIN_RUN_SECONDS * fps)),
+        person_is_near(times, sources[-1], tracks[-1], settings)
+        if len(sources) > 1
+        else None,
+    )
     readers = [
         FrameReader(
             ffmpeg_path, info.path, info.width, info.height, "yuv420p", settings.threads

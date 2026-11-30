@@ -879,6 +879,18 @@
             "label": "Pause between clips",
             "description": "Seconds to wait after a follow clip is cut before the next one starts. Clips are always cut one at a time, for all cameras together; the pause gives the computer a rest between them."
           },
+          "near_height": {
+            "label": "Near height",
+            "description": "With a zoom lens: a person at least this tall in the wide view, as a share of its height, is near and is shown from the wide lens; a smaller, farther person is shown from the zoom lens."
+          },
+          "far_body_fraction": {
+            "label": "Part of a far person to frame",
+            "description": "Fraction of the person's height, measured from the top, that the zoom lens frames. 0.28 frames the head and shoulders."
+          },
+          "far_max_upscale": {
+            "label": "Largest enlargement of the zoom lens",
+            "description": "How far a follow clip may enlarge the zoom lens's picture to close in on a far person's face."
+          },
           "max_upscale": {
             "label": "Largest enlargement",
             "description": "How far a follow clip may enlarge the recorded picture. Larger values frame distant people more tightly but look softer."

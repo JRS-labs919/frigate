@@ -22,6 +22,7 @@ from frigate.ptz.tracking_render import (
     gaussian_smooth,
     lens_hint,
     path_hint,
+    person_is_near,
     plan_framing,
     square_region,
 )
@@ -183,6 +184,36 @@ class TestSources(unittest.TestCase):
         self.assertEqual(set(choice[:40]), {1})
         self.assertEqual(set(choice[40:120]), {0})
         self.assertEqual(set(choice[120:]), {1})
+
+    def test_near_person_is_shown_from_the_wide_lens(self) -> None:
+        # both lenses see the person throughout; they walk up to the camera
+        # and are near from the tenth second on
+        times = np.arange(400) / 20
+        choice = choose_sources(
+            times,
+            [_info(400), _info(400)],
+            [self._framing(np.ones(400, bool)), self._framing(np.ones(400, bool))],
+            20,
+            near=times >= 10,
+        )
+        self.assertEqual(set(choice[:200]), {0})
+        self.assertEqual(set(choice[200:]), {1})
+
+    def test_near_is_judged_by_height_in_the_wide_view(self) -> None:
+        wide = SourceInfo("wide.mkv", 3840, 2160, 20.0, 200, 0.0)
+        track = _track(200, (1000.0, 1000.0, 1100.0, 1300.0))
+        # 300 px tall at first, 900 px in the second half
+        track.boxes[100:] = (1000.0, 1000.0, 1300.0, 1900.0)
+        track.boxes[1::2] = np.nan
+        near = person_is_near(np.arange(200) / 20, wide, track, RenderSettings())
+        self.assertFalse(near[:80].any())
+        self.assertTrue(near[120:].all())
+
+    def test_zoom_lens_frames_a_far_person_tighter(self) -> None:
+        track = _track(200, (900.0, 300.0, 1000.0, 900.0))
+        loose = plan_framing(track, _info(200), RenderSettings())
+        tight = plan_framing(track, _info(200), RenderSettings(), far=True)
+        self.assertLess(tight.height[100], loose.height[100] * 0.75)
 
     def test_a_glimpse_in_the_zoom_lens_does_not_cause_a_cut(self) -> None:
         zoom_valid = np.zeros(200, bool)

@@ -1659,7 +1659,11 @@ class PtzAutoTracker:
                 self.tracked_object[camera] is None
                 and obj.camera_config.name == camera
                 and obj.obj_data["label"] in self.object_types[camera]
-                and set(obj.entered_zones) & set(self.required_zones[camera])
+                # without required zones, anywhere in the view will do
+                and (
+                    not self.required_zones[camera]
+                    or set(obj.entered_zones) & set(self.required_zones[camera])
+                )
                 and not obj.previous["false_positive"]
                 and not obj.false_positive
                 and not self.tracked_object_history[camera]
@@ -2091,6 +2095,9 @@ class PtzAutoTracker:
             "settings": {
                 "body_fraction": follow.body_fraction,
                 "max_upscale": follow.max_upscale,
+                "near_height": follow.near_height,
+                "far_body_fraction": follow.far_body_fraction,
+                "far_max_upscale": follow.far_max_upscale,
             },
             "keep_recordings": follow.keep_recordings,
             "cooldown": follow.cooldown,

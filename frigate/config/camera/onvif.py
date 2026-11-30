@@ -128,6 +128,27 @@ class FollowClipConfig(FrigateBaseModel):
         title="Pause between clips",
         description="Seconds to wait after a follow clip is cut before the next one starts. Clips are always cut one at a time, for all cameras together; the pause gives the computer a rest between them.",
     )
+    near_height: float = Field(
+        default=0.3,
+        gt=0.0,
+        le=1.0,
+        title="Near height",
+        description="With a zoom lens: a person at least this tall in the wide view, as a share of its height, is near and is shown from the wide lens; a smaller, farther person is shown from the zoom lens.",
+    )
+    far_body_fraction: float = Field(
+        default=0.28,
+        gt=0.0,
+        le=1.0,
+        title="Part of a far person to frame",
+        description="Fraction of the person's height, measured from the top, that the zoom lens frames. 0.28 frames the head and shoulders.",
+    )
+    far_max_upscale: float = Field(
+        default=3.0,
+        ge=1.0,
+        le=6.0,
+        title="Largest enlargement of the zoom lens",
+        description="How far a follow clip may enlarge the zoom lens's picture to close in on a far person's face.",
+    )
     max_upscale: float = Field(
         default=2.0,
         ge=1.0,

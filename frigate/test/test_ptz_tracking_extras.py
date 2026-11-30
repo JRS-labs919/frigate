@@ -423,6 +423,33 @@ class TestTrackingSession(unittest.IsolatedAsyncioTestCase):
 
         self.assertIsNone(recorder_class.call_args.kwargs["follow"])
 
+    async def test_without_required_zones_a_person_anywhere_is_tracked(self) -> None:
+        tracker = _tracker(_config(zoom=False, clips=False))
+        tracker.autotracker_init = {WIDE: True}
+        tracker.calibrating = {WIDE: False}
+        tracker.tracked_object = {WIDE: None}
+        tracker.object_types = {WIDE: ["person"]}
+        tracker.ptz_metrics = {WIDE: MagicMock()}
+        tracker.dispatcher = MagicMock()
+        tracker.followers = {}
+        obj = _person((900, 400, 1000, 900))
+        obj.camera_config.name = WIDE
+        obj.entered_zones = []
+        obj.previous = {"false_positive": False}
+        obj.false_positive = False
+        obj.active = True
+        obj.obj_data["id"] = "a"
+
+        for zones, tracked in ((["zone"], False), ([], True)):
+            tracker.required_zones = {WIDE: zones}
+            tracker.tracked_object[WIDE] = None
+            tracker.tracked_object_history[WIDE] = []
+
+            with patch.object(tracker, "_autotrack_move_ptz"):
+                tracker.autotrack_object(WIDE, obj)
+
+            self.assertEqual(tracker.tracked_object[WIDE] is obj, tracked)
+
     async def test_no_recorder_when_clips_are_off(self) -> None:
         tracker = _tracker(_config(clips=False, zoom=False))
 
