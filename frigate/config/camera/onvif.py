@@ -248,6 +248,20 @@ class PtzAutotrackConfig(FrigateBaseModel):
         description="Internal field to track whether autotracking was enabled in configuration.",
     )
 
+    @field_validator("required_zones", "track", mode="before")
+    @classmethod
+    def validate_name_list(cls, v):
+        """Accept a single name where a list is expected.
+
+        The zone editor sends the remaining required zone as one plain value
+        while a zone is being saved, which was rejected as "not a list" and
+        made saving the zone fail.
+        """
+        if isinstance(v, str):
+            return [v]
+
+        return v
+
     @field_validator("movement_weights", mode="before")
     @classmethod
     def validate_weights(cls, v):

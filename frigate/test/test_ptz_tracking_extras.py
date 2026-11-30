@@ -16,7 +16,7 @@ from norfair.camera_motion import HomographyTransformation, TranslationTransform
 
 from frigate.api.tracking_clips import clip_path
 from frigate.config import FrigateConfig, ZoomingModeEnum
-from frigate.config.camera.onvif import TrackingZoomConfig
+from frigate.config.camera.onvif import PtzAutotrackConfig, TrackingZoomConfig
 from frigate.ptz.autotrack import (
     TRACKING_ZOOM_IN_INTERVAL,
     PtzAutoTracker,
@@ -364,6 +364,17 @@ class TestCameraMotionEstimate(unittest.TestCase):
         # left, so a point that stood still is now 1728 px further right
         self.assertAlmostEqual(moved[0], 0.9 * 1920, delta=2)
         self.assertAlmostEqual(moved[1], 0.0, delta=2)
+
+
+class TestAutotrackConfig(unittest.TestCase):
+    def test_single_required_zone_is_accepted_as_a_list(self) -> None:
+        # what the zone editor sends while one of two required zones is saved
+        config = PtzAutotrackConfig(required_zones="driveway", track="person")
+        self.assertEqual(config.required_zones, ["driveway"])
+        self.assertEqual(config.track, ["person"])
+        self.assertEqual(
+            PtzAutotrackConfig(required_zones=["a", "b"]).required_zones, ["a", "b"]
+        )
 
 
 class TestTrackingSession(unittest.IsolatedAsyncioTestCase):
