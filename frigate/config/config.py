@@ -367,13 +367,18 @@ def verify_profile_overrides_match_base(camera_config: CameraConfig) -> None:
 
 
 def verify_autotrack_zones(camera_config: CameraConfig) -> ValueError | None:
-    """Verify that required_zones are specified when autotracking is enabled."""
-    if (
-        camera_config.onvif.autotracking.enabled
-        and not camera_config.onvif.autotracking.required_zones
-    ):
+    """Verify that autotracking's required zones are zones of the camera.
+
+    No required zones is allowed: the object is then tracked anywhere in
+    the view.
+    """
+    unknown = set(camera_config.onvif.autotracking.required_zones) - set(
+        camera_config.zones
+    )
+
+    if camera_config.onvif.autotracking.enabled and unknown:
         raise ValueError(
-            f"Camera {camera_config.name} has autotracking enabled, required_zones must be set to at least one of the camera's zones."
+            f"Camera {camera_config.name} has autotracking enabled, but its required_zones name zones the camera does not have: {', '.join(sorted(unknown))}."
         )
 
 
