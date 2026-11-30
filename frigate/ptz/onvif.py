@@ -66,6 +66,9 @@ class OnvifController:
         self.status_locks: dict[str, asyncio.Lock] = {}
         # one continuous tracking command at a time per camera, in order
         self.follow_locks: dict[str, asyncio.Lock] = {}
+        # counts the continuous tracking moves of a camera, so that a delayed
+        # "stopped" is dropped when the camera has started to move again
+        self.move_generation: dict[str, int] = {}
 
         # Create a dedicated event loop and run it in a separate thread
         self.loop = asyncio.new_event_loop()
@@ -827,10 +830,32 @@ class OnvifController:
             except (Fault, ONVIFError, TransportError) as e:
                 logger.error(f"Onvif failed to stop {camera_name}: {e}")
 
+    async def _mark_stopped_when_frames_are_still(self, camera_name: str) -> None:
+        """Record that the camera stopped once its frames show it.
+
+        Frames arrive a moment after they were taken, so the ones that come
+        in right after a stop command still show the camera moving. Telling
+        the detection pipeline "stopped" at once would make it treat that
+        movement as motion in the scene.
+        """
+        self.cams[camera_name]["active"] = False
+        generation = self.move_generation.get(camera_name, 0) + 1
+        self.move_generation[camera_name] = generation
+        continuous = self.config.cameras[camera_name].onvif.autotracking.continuous
+        await asyncio.sleep(continuous.frame_delay + continuous.command_delay)
+
+        if self.move_generation.get(camera_name) == generation:
+            self._mark_moving(camera_name, False)
+
     def _mark_moving(self, camera_name: str, moving: bool) -> None:
         """Record for the detection pipeline whether the camera is in motion."""
         metrics = self.ptz_metrics[camera_name]
         self.cams[camera_name]["active"] = moving
+
+        if moving:
+            self.move_generation[camera_name] = (
+                self.move_generation.get(camera_name, 0) + 1
+            )
 
         if moving and metrics.motor_stopped.is_set():
             metrics.motor_stopped.clear()
@@ -840,12 +865,16 @@ class OnvifController:
             metrics.motor_stopped.set()
             metrics.stop_time.value = metrics.frame_time.value
 
-    async def pan_continuously(self, camera_name: str, velocity: float) -> None:
+    async def pan_continuously(
+        self, camera_name: str, velocity: float, rate: float = 0.0
+    ) -> None:
         """Start, change or stop a continuous pan for continuous autotracking.
 
         Args:
             camera_name: The camera to move.
             velocity: Pan velocity from -1 (left) to 1 (right). 0 stops the camera.
+            rate: How fast the picture pans at this velocity, signed, in fields
+                of view per second. Passed on to the object tracker.
         """
         if camera_name not in self.cams or not self.cams[camera_name]["init"]:
             return
@@ -875,7 +904,16 @@ class OnvifController:
                     # the camera may still be turning; the caller tries again
                     return
 
-            self._mark_moving(camera_name, velocity != 0)
+            self.ptz_metrics[camera_name].publish_command(
+                time.time(), rate if velocity != 0 else 0.0, 0.0
+            )
+
+            if velocity != 0:
+                self._mark_moving(camera_name, True)
+            else:
+                asyncio.ensure_future(
+                    self._mark_stopped_when_frames_are_still(camera_name)
+                )
 
     async def tilt_step(self, camera_name: str, tilt: float) -> None:
         """Make one short tilt during continuous autotracking.
@@ -899,16 +937,22 @@ class OnvifController:
             )
             duration = min(max(abs(tilt) / rate - latency, 0), emulated.max_duration)
             self._mark_moving(camera_name, True)
+            metrics = self.ptz_metrics[camera_name]
 
             try:
+                # the pan stops when the tilt starts
+                metrics.publish_command(time.time(), 0.0, math.copysign(rate, tilt))
                 await self._emulated_pulse(
                     camera_name, 0, math.copysign(velocity, tilt), duration
                 )
+                metrics.publish_command(time.time(), 0.0, 0.0)
                 await asyncio.sleep(latency)
             except (Fault, ONVIFError, TransportError, Exception) as e:
                 logger.warning(f"Onvif tilt step of {camera_name} failed: {e}")
             finally:
-                self._mark_moving(camera_name, False)
+                asyncio.ensure_future(
+                    self._mark_stopped_when_frames_are_still(camera_name)
+                )
 
     async def _move_relative_emulated(
         self, camera_name: str, pan: float, tilt: float

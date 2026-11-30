@@ -3,6 +3,7 @@ import queue
 from multiprocessing.managers import SyncManager, ValueProxy
 from multiprocessing.sharedctypes import Synchronized
 from multiprocessing.synchronize import Event
+from typing import Any
 
 
 class CameraMetrics:
@@ -56,6 +57,14 @@ class PTZMetrics:
     motor_stopped: Event
     reset: Event
 
+    # The speeds continuous autotracking last told the camera to turn at, for
+    # the camera process, which follows objects through a move by them when
+    # the movement cannot be measured from the picture. A ring of
+    # (time sent, pan rate, tilt rate), rates in fields of view per second.
+    COMMAND_RING = 64
+    commanded: Any
+    commanded_count: Synchronized
+
     def __init__(self, *, autotracker_enabled: bool):
         self.autotracker_enabled = mp.Value("i", autotracker_enabled)  # type: ignore[assignment]
 
@@ -70,4 +79,21 @@ class PTZMetrics:
         self.motor_stopped = mp.Event()
         self.reset = mp.Event()
 
+        self.commanded = mp.Array("d", self.COMMAND_RING * 3)
+        self.commanded_count = mp.Value("L", 0)  # type: ignore[assignment]
+
         self.motor_stopped.set()
+
+    def publish_command(self, sent: float, pan_rate: float, tilt_rate: float) -> None:
+        """Record the speeds the camera was just told to turn at."""
+        slot = (self.commanded_count.value % self.COMMAND_RING) * 3
+        self.commanded[slot : slot + 3] = [sent, pan_rate, tilt_rate]
+        self.commanded_count.value += 1
+
+    def commands(self) -> list[tuple[float, float, float]]:
+        """The recorded speed commands, oldest first."""
+        count = min(self.commanded_count.value, self.COMMAND_RING)
+        values = self.commanded[: count * 3]
+        return sorted(
+            (values[i], values[i + 1], values[i + 2]) for i in range(0, count * 3, 3)
+        )

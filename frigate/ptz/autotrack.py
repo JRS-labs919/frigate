@@ -42,7 +42,13 @@ from frigate.const import (
     MODEL_CACHE_DIR,
 )
 from frigate.detectors.detector_config import ModelTypeEnum
-from frigate.ptz.continuous import FollowerSettings, PanFollower, SpeedLevel
+from frigate.ptz.continuous import (
+    CommandedShift,
+    FollowerSettings,
+    PanFollower,
+    SpeedLevel,
+    commanded_turn,
+)
 from frigate.ptz.onvif import OnvifController
 from frigate.ptz.tracking_clips import TrackingClipRecorder
 from frigate.track.tracked_object import TrackedObject
@@ -112,6 +118,10 @@ class PtzMotionEstimator:
     def __init__(self, config: CameraConfig, ptz_metrics: PTZMetrics) -> None:
         self.frame_manager = SharedMemoryFrameManager()
         self.motion_mask: np.ndarray | None = None
+        # continuous tracking: the commanded movement stands in when the
+        # movement cannot be measured from the picture
+        self.commanded_shift = CommandedShift()
+        self.last_frame_taken: float | None = None
         self.norfair_motion_estimator = None
         self.camera_config = config
         self.coord_transformations = None
@@ -148,6 +158,8 @@ class PtzMotionEstimator:
             )
 
             self.coord_transformations = None
+            self.commanded_shift = CommandedShift()
+            self.last_frame_taken = None
 
         if ptz_moving_at_frame_time(
             frame_time,
@@ -234,7 +246,54 @@ class PtzMotionEstimator:
 
             self.frame_manager.close(frame_name)
 
+        continuous = self.camera_config.onvif.autotracking.continuous
+
+        if (
+            continuous.enabled
+            and self.camera_config.onvif.autotracking.zooming
+            == ZoomingModeEnum.disabled
+        ):
+            return self._with_commanded_movement(frame_time)
+
         return self.coord_transformations
+
+    def _with_commanded_movement(self, frame_time: float):
+        """The picture's shift, by the commanded movement where measuring fails.
+
+        Returns:
+            A translation for the object tracker, as the measured one would be.
+        """
+        continuous = self.camera_config.onvif.autotracking.continuous
+        taken = frame_time - continuous.frame_delay
+        width = self.camera_config.detect.width or 0
+        height = self.camera_config.detect.height or 0
+
+        if self.last_frame_taken is None or taken - self.last_frame_taken > 5:
+            pan = tilt = 0.0
+        else:
+            pan, tilt = commanded_turn(
+                self.ptz_metrics.commands(),
+                self.last_frame_taken,
+                taken,
+                continuous.command_delay,
+            )
+
+        self.last_frame_taken = taken
+        measured = getattr(self.coord_transformations, "movement_vector", None)
+        # a pan to the right moves the picture left; a tilt up moves it down
+        shift = self.commanded_shift.update(
+            None if measured is None else (float(measured[0]), float(measured[1])),
+            (-pan * width / 2, tilt * height / 2),
+            taken,
+        )
+
+        if self.commanded_shift.by_command and (pan or tilt):
+            logger.debug(
+                f"{self.camera_config.name}: Motion estimator follows the "
+                f"commanded movement: {shift[0]:.0f}, {shift[1]:.0f}"
+            )
+
+        return TranslationTransformation(np.array(shift))
 
 
 class PtzAutoTrackerThread(threading.Thread):
@@ -1588,6 +1647,9 @@ class PtzAutoTracker:
                 logger.debug(f"{camera}: Calibrating camera")
                 return
 
+            if self._found_again(camera, obj):
+                return
+
             # this is a brand new object that's on our camera, has our label, entered the zone,
             # is not a false positive, and is active
             if (
@@ -1693,7 +1755,9 @@ class PtzAutoTracker:
                     self._calculate_tracked_object_metrics(camera, obj)
 
                     if self._follower(camera) is not None:
-                        self._follow(camera, obj, new=True)
+                        # the follower still knows where the camera has turned
+                        # to, so it carries on instead of starting over
+                        self._follow(camera, obj)
                     else:
                         self._autotrack_move_ptz(camera, obj)
 
@@ -1729,11 +1793,51 @@ class PtzAutoTracker:
                     command_delay=continuous.command_delay,
                     deadband=continuous.deadband,
                     lead=continuous.lead,
+                    search_reach=continuous.search_reach,
                 ),
             )
             self.follow_locks[camera] = threading.Lock()
 
         return self.followers[camera]
+
+    def _found_again(self, camera: str, obj: TrackedObject) -> bool:
+        """Carry on with a person who turns up while the tracked one is lost.
+
+        When the camera moves, the object tracker often loses its hold and
+        the same person comes back as a new object. Frigate would ignore that
+        object until the lost one is given up, seconds later. With continuous
+        tracking the new object is taken over at once.
+
+        Returns:
+            Whether the object was taken over.
+        """
+        follower = self.followers.get(camera)
+        tracked = self.tracked_object.get(camera)
+
+        if (
+            follower is None
+            or tracked is None
+            or obj.obj_data["id"] == tracked.obj_data["id"]
+            or obj.camera_config.name != camera
+            or obj.obj_data["label"] not in self.object_types[camera]
+            or obj.false_positive
+            or obj.previous["false_positive"]
+            or not obj.active
+        ):
+            return False
+
+        with self.follow_locks[camera]:
+            if not follower.lost(time.time()):
+                return False
+
+        logger.debug(
+            f"{camera}: Found again as {obj.obj_data['id']} {obj.obj_data['box']}"
+        )
+        self.tracked_object[camera] = obj
+        self.tracked_object_history[camera].append(copy.deepcopy(obj.obj_data))
+        self._note_session_subject(camera, obj)
+        self._follow(camera, obj)
+        return True
 
     def _follow(self, camera: str, obj: TrackedObject, new: bool = False) -> None:
         """Adjust the continuous pan, and the tilt, to a new object position.
@@ -1763,10 +1867,12 @@ class PtzAutoTracker:
             # the camera cannot pan and tilt at once, and a head near the top
             # or bottom of the frame is out of the zoom lens's view, so a
             # tilt step goes first and the pan pauses for it
-            tilt_due = abs(
-                tilt_error
-            ) > continuous.tilt_tolerance and now >= self.follow_tilt_ready.get(
-                camera, 0.0
+            # A person near the side of the frame is about to leave it, so the
+            # pan goes first there unless the tilt is far off as well.
+            tilt_due = (
+                abs(tilt_error) > continuous.tilt_tolerance
+                and now >= self.follow_tilt_ready.get(camera, 0.0)
+                and (abs(pan_error) <= 0.4 or abs(tilt_error) >= 0.5)
             )
 
             if tilt_due:
@@ -1804,7 +1910,7 @@ class PtzAutoTracker:
             )
         elif velocity is not None:
             asyncio.run_coroutine_threadsafe(
-                self.onvif.pan_continuously(camera, velocity), self.onvif.loop
+                self.onvif.pan_continuously(camera, velocity, rate), self.onvif.loop
             )
 
         if camera not in self.follow_watchdogs:
@@ -1825,25 +1931,44 @@ class PtzAutoTracker:
             await asyncio.sleep(0.05)
 
             with self.follow_locks[camera]:
-                stop = follower.check(time.time()) is not None
+                velocity = follower.check(time.time())
+                rate = follower.rate
 
-            if stop:
+            if velocity is None:
+                continue
+
+            if velocity == 0:
                 logger.debug(f"{camera}: Follow stops the pan")
-                await self.onvif.pan_continuously(camera, 0)
+            else:
+                side = "right" if velocity > 0 else "left"
+                logger.debug(f"{camera}: Follow lost the object, looking to the {side}")
+
+            await self.onvif.pan_continuously(camera, velocity, rate)
 
         # Frigate is shutting down
         await self.onvif.pan_continuously(camera, 0)
 
-    def _stop_following(self, camera: str) -> None:
-        """Stop the continuous pan when tracking of an object ends."""
+    def _stop_following(self, camera: str, give_up: bool = False) -> None:
+        """Stop the continuous pan when tracking of an object ends.
+
+        Args:
+            camera: The camera that was following.
+            give_up: Also end a search for the object that is under way.
+        """
         follower = self.followers.get(camera)
 
         if follower is None:
             return
 
         with self.follow_locks[camera]:
+            now = time.time()
+
+            if not give_up and follower.searching(now):
+                # the tracker gave the object up, the camera is still looking
+                return
+
             moving = follower.rate != 0
-            follower.halt(time.time())
+            follower.halt(now)
             follower.reset()
 
         if moving:
@@ -2153,6 +2278,9 @@ class PtzAutoTracker:
             # clear tracked object and reset zoom level
             self.tracked_object[camera] = None
             self.tracked_object_history[camera].clear()
+
+            # a search for the lost object ends here
+            self._stop_following(camera, give_up=True)
 
             while not self.ptz_metrics[camera].motor_stopped.is_set():
                 await self.onvif.get_camera_status(camera)

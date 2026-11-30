@@ -17,6 +17,7 @@ against a simulated camera. Angles use the field of view as their unit: 1.0
 is the distance from the center of the frame to its edge.
 """
 
+import math
 from collections import deque
 from dataclasses import dataclass
 
@@ -61,6 +62,148 @@ class FollowerSettings:
     coast: float = 0.9
     # how far a short move goes past an object that is walking away
     lead: float = 0.0
+    # When the object is lost the camera goes on in the direction it was
+    # moving, in steps, and stands still after each one so that detection,
+    # which is poor while the picture moves, can find the object again.
+    # Farthest the camera turns in a search, in fields of view; 0 turns
+    # searching off.
+    search_reach: float = 1.6
+    # longest single search step
+    search_step: float = 0.6
+    # seconds the camera stands still after a step to look
+    search_look: float = 2.5
+    # pan rate preferred for search steps; the nearest speed is used
+    search_rate: float = 0.5
+
+
+def commanded_turn(
+    commands: list[tuple[float, float, float]],
+    begin: float,
+    end: float,
+    command_delay: float,
+) -> tuple[float, float]:
+    """How far the camera was told to pan and tilt between two moments.
+
+    Args:
+        commands: (time sent, pan rate, tilt rate), oldest first. A command
+            holds from its delay after it was sent until the next one does.
+        begin: Start of the period.
+        end: End of the period.
+        command_delay: Seconds between a command and the camera obeying it.
+
+    Returns:
+        Pan and tilt angles in fields of view; right and up are positive.
+    """
+    pan = tilt = 0.0
+
+    for index, (sent, pan_rate, tilt_rate) in enumerate(commands):
+        start = max(sent + command_delay, begin)
+        stop = end
+
+        if index + 1 < len(commands):
+            stop = min(commands[index + 1][0] + command_delay, end)
+
+        if stop > start:
+            pan += pan_rate * (stop - start)
+            tilt += tilt_rate * (stop - start)
+
+    return pan, tilt
+
+
+class CommandedShift:
+    """Follow the picture's shift by the commanded movement when measuring fails.
+
+    The shift of the picture during a camera move is normally measured from
+    the picture itself. In the dark, or when the move blurs the picture, that
+    measurement reports next to nothing, objects are then looked for where
+    they were before the move, and they are lost. The commanded movement is
+    less exact, because its timing is only known to a few tenths of a second,
+    so it is used only for moves in which the measurement clearly fails.
+    """
+
+    # a move must be commanded at least this far, in pixels, before the
+    # measurement is judged
+    MIN_COMMANDED = 400.0
+    # The measurement fails when it sees less than this share of the move. A
+    # working measurement can trail the commanded movement by a few tenths
+    # of a second, so the bar is well below all of it.
+    MIN_MEASURED_SHARE = 0.4
+    # seconds without a commanded movement that separate two moves
+    QUIET = 1.0
+
+    def __init__(self) -> None:
+        # shift up to the start of the current move
+        self.base = (0.0, 0.0)
+        self.measured_before: tuple[float, float] | None = None
+        self.move_measured = (0.0, 0.0)
+        self.move_commanded = (0.0, 0.0)
+        self.by_command = False
+        self.last_commanded_at: float | None = None
+
+    def update(
+        self,
+        measured_total: tuple[float, float] | None,
+        commanded: tuple[float, float],
+        when: float,
+    ) -> tuple[float, float]:
+        """Take one frame's measurements and return the picture's total shift.
+
+        Args:
+            measured_total: The shift measured from the pictures so far, or
+                None when there is no measurement.
+            commanded: The shift the commanded movement makes since the last
+                frame, in pixels.
+            when: When the frame was taken.
+
+        Returns:
+            The total shift of the picture, in pixels.
+        """
+        measured_step = (0.0, 0.0)
+
+        if measured_total is not None:
+            if self.measured_before is not None:
+                measured_step = (
+                    measured_total[0] - self.measured_before[0],
+                    measured_total[1] - self.measured_before[1],
+                )
+
+            self.measured_before = measured_total
+
+        if abs(commanded[0]) + abs(commanded[1]) > 0.5:
+            if (
+                self.last_commanded_at is None
+                or when - self.last_commanded_at > self.QUIET
+            ):
+                # a new move begins
+                self.base = self.total()
+                self.move_measured = (0.0, 0.0)
+                self.move_commanded = (0.0, 0.0)
+                self.by_command = False
+
+            self.last_commanded_at = when
+
+        self.move_measured = (
+            self.move_measured[0] + measured_step[0],
+            self.move_measured[1] + measured_step[1],
+        )
+        self.move_commanded = (
+            self.move_commanded[0] + commanded[0],
+            self.move_commanded[1] + commanded[1],
+        )
+        told = math.hypot(*self.move_commanded)
+
+        if (
+            not self.by_command
+            and told >= self.MIN_COMMANDED
+            and math.hypot(*self.move_measured) < self.MIN_MEASURED_SHARE * told
+        ):
+            self.by_command = True
+
+        return self.total()
+
+    def total(self) -> tuple[float, float]:
+        move = self.move_commanded if self.by_command else self.move_measured
+        return (self.base[0] + move[0], self.base[1] + move[1])
 
 
 class PanFollower:
@@ -80,6 +223,12 @@ class PanFollower:
         self.object_rate = 0.0
         # when a short move toward a slow object ends
         self.stop_at: float | None = None
+        # where the object was at its last report, and when
+        self.last_position = 0.0
+        self.last_seen = 0.0
+        # the search for a lost object: its direction, how far it may still
+        # go, the next step and when the camera has looked long enough
+        self.search: dict[str, float] | None = None
 
     def reset(self) -> None:
         """Forget the object; the camera is assumed to be stopped."""
@@ -88,6 +237,18 @@ class PanFollower:
         self.rate = 0.0
         self.object_rate = 0.0
         self.stop_at = None
+        self.search = None
+
+    def searching(self, now: float) -> bool:
+        """Whether the camera is still looking for a lost object."""
+        search = self.search
+        return search is not None and (
+            search["step"] > 0 or self.stop_at is not None or now < search["look_until"]
+        )
+
+    def lost(self, now: float) -> bool:
+        """Whether the object has not been reported for a moment."""
+        return bool(self.positions) and now - self.last_report > self.settings.coast
 
     def camera_angle(self, when: float) -> float:
         """How far the camera has turned by a time, from the commanded speeds.
@@ -162,6 +323,11 @@ class PanFollower:
         seen = frame_time - self.settings.frame_delay
         self.last_report = now
 
+        if self.search is not None:
+            # found again: the search is over, and so is its step
+            self.search = None
+            self.stop_at = None
+
         # a gap means the object was lost; old positions say nothing about now
         if self.positions and seen - self.positions[-1][0] > 2.0:
             self.positions.clear()
@@ -185,6 +351,7 @@ class PanFollower:
         settings = self.settings
         seen = self.observe(frame_time, error, now)
         self.object_rate, position = self._estimate_object()
+        self.last_position, self.last_seen = position, seen
 
         # where the object will be, relative to the camera, at the moment a
         # speed chosen now takes hold
@@ -250,26 +417,101 @@ class PanFollower:
         level = min(self.levels, key=lambda level: abs(level.rate - abs(rate)))
         return level.velocity if rate > 0 else -level.velocity
 
+    def _plan_search(self, now: float) -> dict[str, float]:
+        """Decide where to look for an object that has just been lost.
+
+        The camera first turns to where the object should be by now. If the
+        object was moving, further steps follow in its direction.
+        """
+        settings = self.settings
+        effective = now + settings.command_delay
+        gap = (
+            self.last_position
+            + self.object_rate * (effective - self.last_seen)
+            - self.camera_angle(effective)
+        )
+        moving = abs(self.object_rate) >= 0.08
+
+        if settings.search_reach <= 0:
+            direction, first = 0.0, 0.0
+        elif moving:
+            direction = 1.0 if self.object_rate > 0 else -1.0
+            # to where it is heading, and a little beyond
+            first = max(gap * direction, 0.0) + min(abs(self.object_rate) * 1.5, 0.5)
+        elif abs(gap) >= 2 * settings.deadband:
+            # it stood off center when it was lost: center that place
+            direction = 1.0 if gap > 0 else -1.0
+            first = abs(gap)
+        else:
+            direction, first = 0.0, 0.0
+
+        return {
+            "direction": direction,
+            "step": min(first, 1.0, settings.search_reach),
+            "left": settings.search_reach,
+            # only an object that was moving is worth following further
+            "next": settings.search_step if moving else 0.0,
+            "look_until": 0.0,
+        }
+
     def check(self, now: float) -> float | None:
-        """Stop the camera when a short move is done or the object is lost.
+        """End short moves, and search for the object when it is lost.
 
         Call this several times a second.
 
         Returns:
-            0.0 when the camera must be stopped now, otherwise None.
+            The signed speed to send to the camera (0 stops it), or None when
+            the camera should carry on as it is.
         """
-        if self.rate == 0:
-            return None
+        settings = self.settings
 
-        done = self.stop_at is not None and now >= self.stop_at
-        lost = now - self.last_report > self.settings.coast
-
-        if done or lost:
+        if self.stop_at is not None and self.rate != 0 and now >= self.stop_at:
+            # a short move or a search step is done
             self.stop_at = None
             self._command(now, 0.0)
+
+            if self.search is not None:
+                self.search["look_until"] = now + settings.search_look
+
             return 0.0
 
-        return None
+        if not self.lost(now):
+            return None
+
+        if self.search is None:
+            self.search = self._plan_search(now)
+            # a move that was under way ends here; the search takes over
+            self.stop_at = None
+
+        search = self.search
+
+        if self.stop_at is not None or now < search["look_until"]:
+            # turning, or standing still to look
+            return None
+
+        step = min(search["step"], search["left"])
+
+        if step <= 0.02:
+            # nowhere left to look
+            search["step"] = 0.0
+
+            if self.rate != 0:
+                self._command(now, 0.0)
+                return 0.0
+
+            return None
+
+        level = min(self.levels, key=lambda lv: abs(lv.rate - settings.search_rate))
+        rate = level.rate * search["direction"]
+        search["left"] -= step
+        search["step"] = search["next"]
+        self.stop_at = now + step / level.rate
+
+        if rate == self.rate:
+            return None
+
+        self._command(now, rate)
+        return self.velocity_for(rate)
 
     def halt(self, now: float) -> None:
         """Record that the camera was stopped from outside the follower."""

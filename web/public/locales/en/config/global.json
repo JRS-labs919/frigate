@@ -1672,6 +1672,10 @@
           "label": "Lead",
           "description": "For cameras whose slowest pan is much faster than a walking person: how far a short move goes past an object that is walking away, where 1.0 is the distance from the frame center to its edge. A lead means fewer, larger moves."
         },
+        "search_reach": {
+          "label": "Search reach",
+          "description": "When the tracked object is lost, the camera goes on in the direction it was moving, a step at a time, standing still after each step to look for it. This is the farthest it turns in such a search, where 1.0 is the distance from the frame center to its edge. 0 turns searching off. Allow for it in the return timeout."
+        },
         "tilt_tolerance": {
           "label": "Tilt tolerance",
           "description": "Vertical distance the aim point may drift from the frame center before the camera makes a short tilt correction, where 1.0 is the distance from the center to the frame edge."

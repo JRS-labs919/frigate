@@ -307,6 +307,7 @@ class TestCameraMotionEstimate(unittest.TestCase):
         )
         config = MagicMock()
         config.onvif.autotracking.zooming = ZoomingModeEnum.disabled
+        config.onvif.autotracking.continuous.enabled = False
         config.motion.rasterized_mask = np.full((height, width), 255, np.uint8)
         metrics = MagicMock()
         metrics.reset.is_set.return_value = True
@@ -329,6 +330,40 @@ class TestCameraMotionEstimate(unittest.TestCase):
         moved = result.rel_to_abs(np.array([[0.0, 0.0]]))[0]
         self.assertAlmostEqual(abs(moved[0]), 240.0, delta=6)
         self.assertAlmostEqual(moved[1], 0.0, delta=6)
+
+    def test_commanded_movement_is_used_when_the_picture_shows_none(self) -> None:
+        # continuous tracking at night: the camera pans right at 0.45 of the
+        # view per second, and nothing can be measured from the dark picture
+        config = MagicMock()
+        config.name = "wide"
+        config.onvif.autotracking.zooming = ZoomingModeEnum.disabled
+        config.onvif.autotracking.continuous.enabled = True
+        config.onvif.autotracking.continuous.frame_delay = 0.5
+        config.onvif.autotracking.continuous.command_delay = 0.1
+        config.detect.width = 3840
+        config.detect.height = 2160
+        metrics = MagicMock()
+        metrics.reset.is_set.return_value = False
+        # not flagged as moving, so nothing is measured from the picture
+        metrics.start_time.value = 0.0
+        metrics.stop_time.value = 0.0
+        metrics.commands.return_value = [(100.0, 0.45, 0.0), (102.0, 0.0, 0.0)]
+        estimator = PtzMotionEstimator(config, metrics)
+        metrics.reset.is_set.return_value = False
+        result = None
+
+        # frames stamped half a second after they were taken, five a second
+        for frame in range(20):
+            result = estimator.motion_estimator(
+                [], "frame", 100.4 + frame * 0.2, "wide"
+            )
+
+        assert result is not None
+        moved = result.rel_to_abs(np.array([[0.0, 0.0]]))[0]
+        # two seconds at 0.45 of the half width: the picture moved 1728 px
+        # left, so a point that stood still is now 1728 px further right
+        self.assertAlmostEqual(moved[0], 0.9 * 1920, delta=2)
+        self.assertAlmostEqual(moved[1], 0.0, delta=2)
 
 
 class TestTrackingSession(unittest.IsolatedAsyncioTestCase):

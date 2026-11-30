@@ -68,6 +68,13 @@ class ContinuousTrackingConfig(FrigateBaseModel):
         title="Lead",
         description="For cameras whose slowest pan is much faster than a walking person: how far a short move goes past an object that is walking away, where 1.0 is the distance from the frame center to its edge. A lead means fewer, larger moves.",
     )
+    search_reach: float = Field(
+        default=1.6,
+        ge=0.0,
+        le=6.0,
+        title="Search reach",
+        description="When the tracked object is lost, the camera goes on in the direction it was moving, a step at a time, standing still after each step to look for it. This is the farthest it turns in such a search, where 1.0 is the distance from the frame center to its edge. 0 turns searching off. Allow for it in the return timeout.",
+    )
     tilt_tolerance: float = Field(
         default=0.2,
         gt=0.0,
