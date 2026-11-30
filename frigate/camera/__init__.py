@@ -64,6 +64,7 @@ class PTZMetrics:
     COMMAND_RING = 64
     commanded: Any
     commanded_count: Synchronized
+    measuring_failed: Synchronized
 
     def __init__(self, *, autotracker_enabled: bool):
         self.autotracker_enabled = mp.Value("i", autotracker_enabled)  # type: ignore[assignment]
@@ -79,6 +80,9 @@ class PTZMetrics:
         self.motor_stopped = mp.Event()
         self.reset = mp.Event()
 
+        # set by the camera process while the picture's shift during a camera
+        # move cannot be measured, which in practice means it is dark
+        self.measuring_failed = mp.Value("i", 0)  # type: ignore[assignment]
         self.commanded = mp.Array("d", self.COMMAND_RING * 3)
         self.commanded_count = mp.Value("L", 0)  # type: ignore[assignment]
 

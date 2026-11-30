@@ -24,6 +24,9 @@ from dataclasses import dataclass
 # an object wanted slower than this share of the camera's slowest speed gets
 # short timed moves instead of a continuous pan
 SLOWEST_SHARE = 0.6
+# a lost object that was moving at least this fast, in fields of view per
+# second, is searched for in the direction it was going
+SEARCH_MOVING_RATE = 0.05
 
 
 @dataclass(frozen=True)
@@ -139,6 +142,19 @@ class CommandedShift:
         self.move_commanded = (0.0, 0.0)
         self.by_command = False
         self.last_commanded_at: float | None = None
+        # whether the measurement failed in the last move; in the dark it
+        # fails in every move, so the next one goes by the command from its
+        # first frame instead of after the object has already been lost
+        self.failed = False
+
+    def _judge(self) -> None:
+        """Note whether the move that just ended could be measured."""
+        told = math.hypot(*self.move_commanded)
+
+        if told >= self.MIN_COMMANDED:
+            self.failed = (
+                math.hypot(*self.move_measured) < self.MIN_MEASURED_SHARE * told
+            )
 
     def update(
         self,
@@ -175,10 +191,11 @@ class CommandedShift:
                 or when - self.last_commanded_at > self.QUIET
             ):
                 # a new move begins
+                self._judge()
                 self.base = self.total()
                 self.move_measured = (0.0, 0.0)
                 self.move_commanded = (0.0, 0.0)
-                self.by_command = False
+                self.by_command = self.failed
 
             self.last_commanded_at = when
 
@@ -198,6 +215,7 @@ class CommandedShift:
             and math.hypot(*self.move_measured) < self.MIN_MEASURED_SHARE * told
         ):
             self.by_command = True
+            self.failed = True
 
         return self.total()
 
@@ -226,6 +244,8 @@ class PanFollower:
         # where the object was at its last report, and when
         self.last_position = 0.0
         self.last_seen = 0.0
+        # whether there are enough positions to tell the object's speed
+        self.speed_known = False
         # the search for a lost object: its direction, how far it may still
         # go, the next step and when the camera has looked long enough
         self.search: dict[str, float] | None = None
@@ -281,7 +301,10 @@ class PanFollower:
 
         Returns:
             The speed, and the fitted position at the time of the last report.
+            The speed is 0 until there are enough positions to know it; see
+            speed_known.
         """
+        self.speed_known = False
         latest, last_angle = self.positions[-1]
         recent = [
             (seen, angle)
@@ -305,6 +328,7 @@ class PanFollower:
         )
         limit = self.settings.max_object_rate
         slope = max(-limit, min(limit, slope))
+        self.speed_known = True
         return slope, mean_angle + slope * (latest - mean_time)
 
     def _command(self, now: float, rate: float) -> None:
@@ -335,7 +359,9 @@ class PanFollower:
         self.positions.append((seen, error + self.camera_angle(seen)))
         return seen
 
-    def report(self, frame_time: float, error: float, now: float) -> float | None:
+    def report(
+        self, frame_time: float, error: float, now: float, gentle: bool = False
+    ) -> float | None:
         """Take a new position of the object and choose the pan speed.
 
         Args:
@@ -343,6 +369,8 @@ class PanFollower:
             error: Where the object is in that frame: 0 at the center, 1 at
                 the right edge, -1 at the left edge.
             now: The current time, on the same clock as frame_time.
+            gentle: Only use the slowest speed. For the dark, where a faster
+                pan blurs the picture so much that the object is lost in it.
 
         Returns:
             The signed speed to send to the camera (0 stops it), or None when
@@ -362,6 +390,14 @@ class PanFollower:
             - self.camera_angle(effective)
         )
         slowest = self.levels[0].rate
+        levels = self.levels[:1] if gentle else self.levels
+
+        if not self.speed_known and self.rate == 0:
+            # A person who has just appeared at the side of the frame may be
+            # walking in or out. Turning toward them at once, before their
+            # direction is known, is wrong half of the time, and with the
+            # delay it cannot be undone in time. A few frames settle it.
+            return None
 
         if self.stop_at is not None and self.rate != 0:
             # a short move is under way and ends on its timer; planning it
@@ -374,11 +410,12 @@ class PanFollower:
         wanted = self.object_rate + gap / settings.horizon
 
         if abs(wanted) >= SLOWEST_SHARE * slowest:
-            level = min(self.levels, key=lambda lv: abs(lv.rate - abs(wanted)))
+            level = min(levels, key=lambda lv: abs(lv.rate - abs(wanted)))
             best = level.rate if wanted > 0 else -level.rate
 
             if (
                 self.rate * wanted > 0
+                and abs(self.rate) <= levels[-1].rate
                 and abs(self.rate - wanted) <= abs(best - wanted) + settings.hysteresis
             ):
                 best = self.rate
@@ -430,7 +467,7 @@ class PanFollower:
             + self.object_rate * (effective - self.last_seen)
             - self.camera_angle(effective)
         )
-        moving = abs(self.object_rate) >= 0.08
+        moving = abs(self.object_rate) >= SEARCH_MOVING_RATE
 
         if settings.search_reach <= 0:
             direction, first = 0.0, 0.0

@@ -287,6 +287,8 @@ class PtzMotionEstimator:
             taken,
         )
 
+        self.ptz_metrics.measuring_failed.value = int(self.commanded_shift.failed)
+
         if self.commanded_shift.by_command and (pan or tilt):
             logger.debug(
                 f"{self.camera_config.name}: Motion estimator follows the "
@@ -1894,7 +1896,14 @@ class PtzAutoTracker:
                     now + busy + continuous.frame_delay + 0.8
                 )
             else:
-                velocity = follower.report(frame_time, pan_error, now)
+                # in the dark a fast pan blurs the picture and the person is
+                # lost in it, so only the slowest speed is used there
+                velocity = follower.report(
+                    frame_time,
+                    pan_error,
+                    now,
+                    gentle=bool(self.ptz_metrics[camera].measuring_failed.value),
+                )
 
             rate = follower.rate
 

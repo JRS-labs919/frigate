@@ -203,12 +203,12 @@ class TestFollower(unittest.TestCase):
 
     def test_lost_object_stops_the_camera_when_searching_is_off(self) -> None:
         follower = PanFollower(LEVELS, FollowerSettings(search_reach=0.0))
-        self.assertIsNotNone(follower.report(100.0, 0.8, 100.6))
-        self.assertIsNone(follower.check(101.0))
-        self.assertEqual(follower.check(101.6), 0.0)
+        self.assertIsNotNone(self._stand(follower, 0.8))
+        self.assertIsNone(follower.check(101.4))
+        self.assertEqual(follower.check(102.0), 0.0)
         # only once
-        self.assertIsNone(follower.check(101.8))
-        self.assertFalse(follower.searching(101.8))
+        self.assertIsNone(follower.check(102.2))
+        self.assertFalse(follower.searching(102.2))
 
     def _walk_out(self, follower: PanFollower) -> None:
         """A person walks left at 0.3 per second and is then lost."""
@@ -335,9 +335,44 @@ class TestFollower(unittest.TestCase):
         self.assertIsNone(follower.check(stop_at - 0.01))
         self.assertEqual(follower.check(stop_at + 0.01), 0.0)
 
+    def _stand(self, follower: PanFollower, error: float) -> float | None:
+        """Report a person standing at one place on three frames."""
+        velocity = None
+
+        for step in range(3):
+            when = 100.0 + step * 0.2
+            velocity = follower.report(when, error, when + 0.6)
+
+        return velocity
+
     def test_velocity_is_signed_like_the_error(self) -> None:
         follower = PanFollower(LEVELS, FollowerSettings())
-        self.assertLess(follower.report(100.0, -0.8, 100.6), 0)
+        velocity = self._stand(follower, -0.8)
+        assert velocity is not None
+        self.assertLess(velocity, 0)
+
+    def test_camera_waits_until_the_direction_is_known(self) -> None:
+        follower = PanFollower(LEVELS, FollowerSettings())
+        # a person appears at the right edge; they may be walking in or out
+        self.assertIsNone(follower.report(100.0, 0.85, 100.6))
+        self.assertIsNone(follower.report(100.2, 0.75, 100.8))
+        self.assertEqual(follower.rate, 0.0)
+
+        # they are walking in fast, and will reach the center on their own
+        velocity = follower.report(100.4, 0.65, 101.0)
+        self.assertAlmostEqual(follower.object_rate, -0.5, delta=0.05)
+        self.assertFalse(velocity is not None and velocity > 0)
+
+    def test_gentle_uses_only_the_slowest_speed(self) -> None:
+        follower = PanFollower(LEVELS, FollowerSettings())
+        velocity = None
+
+        for step in range(3):
+            when = 100.0 + step * 0.2
+            velocity = follower.report(when, 0.9, when + 0.6, gentle=True)
+
+        # by day this far off center would call for the fastest speed
+        self.assertEqual(velocity, LEVELS[0].velocity)
 
 
 class TestCommandedMovement(unittest.TestCase):
@@ -386,20 +421,37 @@ class TestCommandedMovement(unittest.TestCase):
         self.assertEqual(self._move(shift, 2.0), (1500.0, 0.0))
         self.assertTrue(shift.by_command)
 
-    def test_every_move_is_judged_on_its_own(self) -> None:
+    def _later_move(
+        self, shift: CommandedShift, measured: float, per_frame: float, start: float
+    ) -> float:
+        for frame in range(10):
+            measured += per_frame
+            shift.update((measured, 0.0), (150.0, 0.0), start + frame * 0.2)
+
+        return measured
+
+    def test_after_a_failed_move_the_next_goes_by_the_command_at_once(self) -> None:
         shift = CommandedShift()
         self._move(shift, 2.0)
+        self.assertTrue(shift.failed)
+
+        # in the dark the next move fails too; waiting to find that out again
+        # would lose the object in its first frames
+        first = shift.update((20.0, 0.0), (150.0, 0.0), 110.0)
         self.assertTrue(shift.by_command)
-        # a later move that measures well is taken from the picture again
-        measured = 20.0
-        total = (0.0, 0.0)
+        self.assertEqual(first, (1650.0, 0.0))
 
-        for frame in range(10):
-            measured += 145.0
-            total = shift.update((measured, 0.0), (150.0, 0.0), 110.0 + frame * 0.2)
-
+    def test_measuring_is_trusted_again_once_it_works(self) -> None:
+        shift = CommandedShift()
+        self._move(shift, 2.0)
+        # morning: this move measures well, though it still goes by the command
+        measured = self._later_move(shift, 20.0, 145.0, 110.0)
+        self.assertTrue(shift.by_command)
+        # the move after it is taken from the picture again
+        self._later_move(shift, measured, 145.0, 120.0)
+        self.assertFalse(shift.failed)
         self.assertFalse(shift.by_command)
-        self.assertAlmostEqual(total[0], 1500.0 + 1450.0)
+        self.assertAlmostEqual(shift.total()[0], 1500.0 + 1500.0 + 1450.0)
 
     def test_stillness_changes_nothing(self) -> None:
         shift = CommandedShift()
@@ -430,29 +482,63 @@ class TestFollowIntegration(unittest.TestCase):
         tracker.follow_hold = {}
         tracker.follow_tilt_ready = {}
         tracker.follow_watchdogs = {"wide": MagicMock()}
+        tracker.object_types = {"wide": ["person"]}
+        metrics = MagicMock()
+        metrics.measuring_failed.value = 0
+        tracker.ptz_metrics = {"wide": metrics}
         tracker.onvif.pan_continuously = MagicMock(return_value="pan")
         tracker.onvif.tilt_step = MagicMock(return_value="tilt")
+        tracker._follower("wide")
         return tracker, _person
 
-    def test_person_at_the_side_starts_a_pan_toward_them(self) -> None:
+    def _watch(
+        self,
+        tracker,
+        obj,
+        start: float = 1000.0,
+        frames: int = 3,
+        new: bool = True,
+    ) -> None:
+        """Report a standing person on a few frames in a row."""
+        for frame in range(frames):
+            obj.obj_data["frame_time"] = start + frame * 0.2
+
+            with (
+                patch("frigate.ptz.autotrack.asyncio.run_coroutine_threadsafe"),
+                patch(
+                    "frigate.ptz.autotrack.time.time",
+                    return_value=start + frame * 0.2 + 0.4,
+                ),
+            ):
+                tracker._follow("wide", obj, new=new and frame == 0)
+
+    def test_pan_starts_once_the_persons_direction_is_known(self) -> None:
         tracker, person = self._tracker()
-        self.assertIsNotNone(tracker._follower("wide"))
-
         # head near the right edge, vertically centered
-        with (
-            patch("frigate.ptz.autotrack.asyncio.run_coroutine_threadsafe") as run,
-            patch("frigate.ptz.autotrack.time.time", return_value=1000.6),
-        ):
-            tracker._follow("wide", person((1700, 480, 1800, 1000)), new=True)
+        obj = person((1700, 480, 1800, 1000))
 
-        # the velocity for the camera and the pan rate for the object tracker
+        # one sighting does not say whether they are walking in or out
+        self._watch(tracker, obj, frames=1)
+        tracker.onvif.pan_continuously.assert_not_called()
+
+        # a few frames later they are still there: the camera turns to them,
+        # and tells the object tracker how fast the picture now pans
+        self._watch(tracker, obj, start=1000.2, frames=2, new=False)
         tracker.onvif.pan_continuously.assert_called_once_with("wide", 0.35, 0.45)
         tracker.onvif.tilt_step.assert_not_called()
-        run.assert_called_once()
+
+    def test_only_the_slowest_speed_is_used_in_the_dark(self) -> None:
+        tracker, person = self._tracker()
+        # a camera with a slow speed as well
+        tracker.followers["wide"] = PanFollower([SpeedLevel(0.2, 0.22), *LEVELS])
+        # the camera process reports that the picture cannot be measured
+        tracker.ptz_metrics["wide"].measuring_failed.value = 1
+        # far off center: by day this would be the fastest speed
+        self._watch(tracker, person((1750, 480, 1850, 1000)))
+        self.assertEqual(tracker.onvif.pan_continuously.call_args.args[1:], (0.2, 0.22))
 
     def test_person_too_high_gets_a_tilt_step_and_the_pan_waits(self) -> None:
         tracker, person = self._tracker()
-        tracker._follower("wide")
 
         with (
             patch("frigate.ptz.autotrack.asyncio.run_coroutine_threadsafe"),
@@ -469,27 +555,23 @@ class TestFollowIntegration(unittest.TestCase):
             tracker.onvif.pan_continuously.assert_not_called()
             self.assertEqual(len(tracker.followers["wide"].positions), 2)
 
-        with (
-            patch("frigate.ptz.autotrack.asyncio.run_coroutine_threadsafe"),
-            patch("frigate.ptz.autotrack.time.time", return_value=1003.0),
-        ):
-            # after the step the pan starts, and a frame from before the
-            # step ended does not trigger a second tilt
-            late = person((1700, 0, 1800, 400))
-            late.obj_data["frame_time"] = 1002.4
-            tracker._follow("wide", late)
-            tracker.onvif.pan_continuously.assert_called_once_with("wide", 0.35, 0.45)
-            tracker.onvif.tilt_step.assert_called_once()
+        # after the step the pan starts, and frames from before the step
+        # ended do not trigger a second tilt
+        self._watch(
+            tracker, person((1700, 0, 1800, 400)), start=1002.2, frames=3, new=False
+        )
+        tracker.onvif.pan_continuously.assert_called_once_with("wide", 0.35, 0.45)
+        tracker.onvif.tilt_step.assert_called_once()
 
     def test_ending_the_object_stops_the_pan(self) -> None:
         tracker, person = self._tracker()
-        tracker._follower("wide")
+        self._watch(tracker, person((1700, 480, 1800, 1000)))
+        self.assertNotEqual(tracker.followers["wide"].rate, 0.0)
 
         with (
             patch("frigate.ptz.autotrack.asyncio.run_coroutine_threadsafe"),
-            patch("frigate.ptz.autotrack.time.time", return_value=1000.6),
+            patch("frigate.ptz.autotrack.time.time", return_value=1001.0),
         ):
-            tracker._follow("wide", person((1700, 480, 1800, 1000)), new=True)
             tracker._stop_following("wide")
 
         self.assertEqual(tracker.onvif.pan_continuously.call_args.args, ("wide", 0))
@@ -497,15 +579,8 @@ class TestFollowIntegration(unittest.TestCase):
 
     def test_pan_goes_first_for_a_person_at_the_side_of_the_frame(self) -> None:
         tracker, person = self._tracker()
-        tracker._follower("wide")
-
-        with (
-            patch("frigate.ptz.autotrack.asyncio.run_coroutine_threadsafe"),
-            patch("frigate.ptz.autotrack.time.time", return_value=1000.6),
-        ):
-            # at the left edge and a little low: about to walk out of view
-            tracker._follow("wide", person((20, 500, 150, 1080)), new=True)
-
+        # at the left edge and a little low: about to walk out of view
+        self._watch(tracker, person((20, 500, 150, 1080)))
         tracker.onvif.tilt_step.assert_not_called()
         self.assertLess(tracker.onvif.pan_continuously.call_args.args[1], 0)
 
@@ -513,11 +588,10 @@ class TestFollowIntegration(unittest.TestCase):
         self,
     ) -> None:
         tracker, person = self._tracker()
-        tracker._follower("wide")
-        tracker.object_types = {"wide": ["person"]}
         old = person((1700, 480, 1800, 1000))
         old.obj_data["id"] = "old"
         tracker.tracked_object = {"wide": old}
+        self._watch(tracker, old)
 
         def found(when: float):
             new = person((900, 480, 1000, 1000))
@@ -530,10 +604,9 @@ class TestFollowIntegration(unittest.TestCase):
             return new
 
         with patch("frigate.ptz.autotrack.asyncio.run_coroutine_threadsafe"):
-            with patch("frigate.ptz.autotrack.time.time", return_value=1000.6):
-                tracker._follow("wide", old, new=True)
+            with patch("frigate.ptz.autotrack.time.time", return_value=1001.0):
                 # the tracked person was reported a moment ago: no takeover
-                self.assertFalse(tracker._found_again("wide", found(1000.7)))
+                self.assertFalse(tracker._found_again("wide", found(1001.0)))
 
             with patch("frigate.ptz.autotrack.time.time", return_value=1003.0):
                 # lost for seconds, and a person turns up
